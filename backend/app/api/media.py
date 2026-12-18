@@ -3,9 +3,9 @@ import mimetypes
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
-from app.game.errors import InvalidGameConfiguration
+from app.database import SessionFactory
 from app.settings import settings
-from app.songs import load_songs
+from app.song_repository import SongRepository
 
 
 router = APIRouter(prefix="/media/songs", tags=["media"])
@@ -13,13 +13,8 @@ router = APIRouter(prefix="/media/songs", tags=["media"])
 
 @router.get("/{song_id}", response_class=FileResponse)
 def get_song_media(song_id: str) -> FileResponse:
-    try:
-        song = next(
-            (song for song in load_songs(settings.song_manifest_path) if song.id == song_id),
-            None,
-        )
-    except InvalidGameConfiguration as error:
-        raise HTTPException(status_code=404, detail="Song media not found") from error
+    with SessionFactory() as session:
+        song = SongRepository(session).get(song_id)
     if song is None:
         raise HTTPException(status_code=404, detail="Song media not found")
 

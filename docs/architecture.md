@@ -377,7 +377,7 @@ winner is allowed whenever no responder awaits judgement, including after all
 players are exhausted or when the host ends attempts early.
 
 Song media is addressed publicly by Song id through
-`GET /api/media/songs/{song_id}`. The backend resolves the manifest-owned
+`GET /api/media/songs/{song_id}`. The backend resolves the catalog-owned
 filename under the configured media directory and rejects missing files or any
 resolved path outside that directory. Clients never submit or receive a local
 filesystem path. Screen alone owns `HTMLAudioElement` playback; Host and Player
@@ -397,14 +397,12 @@ clock or Screen-to-Host playback telemetry exists in the MVP.
 SQLite is the initial database.
 It should store durable content and enough metadata to administer and replay the game later when needed.
 
-Initial durable tables:
-
-- `songs`
-- `game_packs`
-- `game_pack_songs`
-- `rooms`
-- `players`
-- `game_results`
+Phase 7A persists only `songs`. Synchronous SQLAlchemy sessions provide
+catalog access and Alembic manages schema migrations. Guess Song copies
+song metadata into its mode at configuration time and releases the session.
+The media endpoint resolves catalog IDs and serves files from the read-only
+media directory. Run the JSON import explicitly after applying migrations.
+Compose stores SQLite on a dedicated named volume configured via `DATABASE_URL`.
 
 The domain model should reserve clear relationships for optional player-to-team membership and player-or-team score targets.
 Tables or columns used only by local-player and team-mode behavior should be added when those features are implemented, rather than introducing unused persistence now.

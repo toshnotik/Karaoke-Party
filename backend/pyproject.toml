@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "FastAPI backend for Karaoke Party"
 requires-python = ">=3.12"
 dependencies = [
+  "SQLAlchemy>=2.0,<2.1",
+  "alembic>=1.13,<2",
   "fastapi>=0.115,<1.0",
   "uvicorn[standard]>=0.34,<1.0",
 ]

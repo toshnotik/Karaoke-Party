@@ -5,7 +5,7 @@ Karaoke Party is a family browser party game with separate Screen, Host, Player,
 ## Stack
 
 - Frontend: React, TypeScript, Vite, React Router, Zustand, Ant Design, SCSS Modules
-- Backend: Python, FastAPI, pytest
+- Backend: Python, FastAPI, SQLAlchemy 2, SQLite, Alembic, pytest
 - Development: Docker Compose
 
 ## Requirements
@@ -35,6 +35,8 @@ cd backend
 python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[dev]"
+alembic upgrade head
+python -m app.import_songs
 uvicorn app.main:app --reload
 ```
 
@@ -43,7 +45,10 @@ On macOS or Linux, activate the environment with `source .venv/bin/activate`.
 ## Run With Docker Compose
 
 ```bash
-docker compose up --build
+docker compose build backend
+docker compose run --rm backend alembic upgrade head
+docker compose run --rm backend python -m app.import_songs
+docker compose up -d
 ```
 
 - Frontend: http://localhost:5173
@@ -81,7 +86,8 @@ atomic buzz handling, host judging, scoring, and role-specific gameplay UI.
 
 ## Development Songs
 
-Development song metadata lives in `data/songs/songs.json`. Each entry contains
+SQLite is the runtime catalog. Use `data/songs/songs.json` as an import source.
+Each entry contains
 an id, title, artist, optional year, audio filename, preview start, and preview
 duration. Put local audio files in `data/songs/media/` using the manifest's
 `audio_file` names. Media files in that directory are ignored by Git, and no
@@ -91,8 +97,17 @@ To test audio locally:
 
 1. Put a legally usable audio file in `data/songs/media/`.
 2. Add or update its metadata and `audio_file` name in `data/songs/songs.json`.
-3. Restart the backend when changing the development container configuration;
-   manifest edits are read on demand.
+3. Run `python -m app.import_songs` from the backend directory, or use the Compose
+   command above. Add `--update-existing` to apply edits to existing IDs.
+
+The import validates the entire file before writing. It reports added, updated,
+and skipped records and preserves rows absent from the file. Backend startup
+does not import the manifest.
+
+`DATABASE_URL` defaults to `sqlite:///karaoke.sqlite3` for direct runs from
+`backend/`. Compose uses `sqlite:////var/lib/karaoke/catalog.sqlite3` in the
+`karaoke_database` volume by default. The volume survives container restarts
+and ordinary `docker compose down`. The `/data` mount stays read-only.
 
 The Screen is the only interface that plays audio and requires an explicit user
 gesture to unlock playback. A fragment stops after its preview duration without

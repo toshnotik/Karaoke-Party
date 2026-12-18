@@ -22,8 +22,7 @@ from app.game.state import ActionValue
 from app.realtime.manager import connection_manager
 from app.rooms.models import Player, Room
 from app.rooms.store import RoomNotFoundError, room_store
-from app.settings import settings
-from app.songs import load_songs
+from app.song_repository import list_catalog
 
 
 class ApiModel(BaseModel):
@@ -65,7 +64,10 @@ def _configured_mode(room: Room) -> GameMode:
 
 def _mode_for_configuration(identifier: str) -> GameMode | None:
     if identifier == 'guess_song':
-        return GuessSongMode(load_songs(settings.song_manifest_path))
+        songs = list_catalog()
+        if not songs:
+            raise InvalidGameConfiguration("Song catalog is empty. Import songs before configuring Guess Song.")
+        return GuessSongMode(songs)
     return modes.get(identifier)
 
 

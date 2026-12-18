@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -9,6 +10,7 @@ from app.main import app
 from app.realtime.manager import connection_manager
 from app.rooms.store import room_store
 from app.songs import Song
+from app.song_repository import SongRepository
 
 
 TEST_SONGS = (
@@ -18,11 +20,13 @@ TEST_SONGS = (
 
 
 @pytest.fixture(autouse=True)
-def runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+def runtime(catalog_sessions) -> None:
     room_store.clear()
     connection_manager.clear()
     game_api.modes.pop("guess_song", None)
-    monkeypatch.setattr(game_api, "load_songs", lambda _: TEST_SONGS)
+    with catalog_sessions.begin() as session:
+        for song in TEST_SONGS:
+            SongRepository(session).add(song)
 
 
 @pytest.fixture
@@ -81,9 +85,19 @@ def snapshot(client: TestClient, room: dict[str, object]) -> dict[str, object]:
     return client.get(f"/api/rooms/{room['roomCode']}").json()
 
 
+def test_catalog_update_preserves_configured_game(client, catalog_sessions):
+    room, player, _ = prepare_active_round(client)
+    with catalog_sessions.begin() as session:
+        SongRepository(session).update(replace(TEST_SONGS[0], title="New title", preview_start=99))
+    assert client.get(f"/api/rooms/{room['roomCode']}/screen").json()["playback"]["previewStart"] == 10
+    assert buzz(client, room, player).status_code == 200
+    assert host_command(client, room, "round/judge", {"correct": True}).status_code == 200
+    assert snapshot(client, room)["game"]["currentRound"]["result"]["song"]["title"] == "Hidden Title"
+
+
 def test_rematch_and_chorus_lifecycle(client, monkeypatch):
     song = Song("fixture", "Title", "Artist", None, "private.mp3", 10, 8, 24.5, 6)
-    monkeypatch.setattr(game_api, "load_songs", lambda _: (song,))
+    monkeypatch.setattr(game_api, "list_catalog", lambda: (song,))
     room, player, _ = prepare_active_round(client)
     code = room["roomCode"]
     screen_url = f"/api/rooms/{code}/screen"
@@ -186,12 +200,12 @@ def test_screen_snapshot_exposes_safe_playback_only_while_active(client: TestCli
 
 def test_configure_rejects_empty_songs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     room = create_room(client)
-    monkeypatch.setattr(game_api, "load_songs", lambda _: ())
+    monkeypatch.setattr(game_api, "list_catalog", lambda: ())
 
     response = host_command(client, room, "configure", {"mode": "guess_song"})
 
     assert response.status_code == 400
-    assert "at least one song" in response.json()["detail"]
+    assert "catalog is empty" in response.json()["detail"]
     assert snapshot(client, room)["version"] == 1
 
 

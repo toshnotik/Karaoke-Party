@@ -20,11 +20,14 @@ services:
       dockerfile: Dockerfile.dev
     environment:
       CORS_ORIGINS: http://localhost:5173
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////var/lib/karaoke/catalog.sqlite3}
+      SONG_MANIFEST_PATH: /data/songs/songs.json
     ports:
       - "8000:8000"
     volumes:
       - ./backend:/app
       - ./data:/data:ro
+      - karaoke_database:/var/lib/karaoke
     healthcheck:
       test:
         - CMD
@@ -38,3 +41,4 @@ services:
 
 volumes:
   frontend_node_modules:
+  karaoke_database:

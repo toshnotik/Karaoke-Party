@@ -19,6 +19,26 @@ class Song:
     chorus_duration: float | None = None
 
 
+def validate_segments(song: Song) -> None:
+    if (
+        type(song.preview_start) is not int or type(song.preview_duration) is not int
+        or song.preview_start < 0 or song.preview_duration <= 0
+    ):
+        raise InvalidGameConfiguration("Invalid preview segment")
+    start, duration = song.chorus_start, song.chorus_duration
+    if start is None and duration is None:
+        return
+    if (
+        type(start) not in (int, float)
+        or type(duration) not in (int, float)
+        or not math.isfinite(start)
+        or not math.isfinite(duration)
+        or start < 0
+        or duration <= 0
+    ):
+        raise InvalidGameConfiguration("Invalid chorus segment")
+
+
 def load_songs(path: Path) -> tuple[Song, ...]:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -48,30 +68,29 @@ def load_songs(path: Path) -> tuple[Song, ...]:
         try:
             start = item.get("chorus_start")
             duration = item.get("chorus_duration")
-            if "chorus_start" in item or "chorus_duration" in item:
-                if (
-                    type(start) not in (int, float)
-                    or type(duration) not in (int, float)
-                    or not math.isfinite(start)
-                    or not math.isfinite(duration)
-                    or start < 0
-                    or duration <= 0
-                ):
-                    raise ValueError("Invalid chorus segment")
-            songs.append(
-                Song(
-                    id=str(item["id"]),
-                    title=str(item["title"]),
-                    artist=str(item["artist"]),
-                    year=int(item["year"]) if item.get("year") is not None else None,
-                    audio_file=str(item["audio_file"]),
-                    preview_start=int(item["preview_start"]),
-                    preview_duration=int(item["preview_duration"]),
-                    chorus_start=start,
-                    chorus_duration=duration,
-                )
+            if ("chorus_start" in item or "chorus_duration" in item) and (
+                start is None or duration is None
+            ):
+                raise ValueError("Incomplete chorus segment")
+            for key in ("id", "title", "artist", "audio_file"):
+                if not isinstance(item[key], str) or not item[key].strip():
+                    raise ValueError(f"Invalid {key}")
+            if item.get("year") is not None and type(item["year"]) is not int:
+                raise ValueError("Invalid year")
+            song = Song(
+                id=item["id"],
+                title=item["title"],
+                artist=item["artist"],
+                year=item.get("year"),
+                audio_file=item["audio_file"],
+                preview_start=item["preview_start"],
+                preview_duration=item["preview_duration"],
+                chorus_start=start,
+                chorus_duration=duration,
             )
-        except (TypeError, ValueError, OverflowError) as error:
+            validate_segments(song)
+            songs.append(song)
+        except (InvalidGameConfiguration, TypeError, ValueError, OverflowError) as error:
             raise InvalidGameConfiguration(
                 f"Song at index {index} contains invalid field values"
             ) from error
