@@ -81,6 +81,69 @@ def snapshot(client: TestClient, room: dict[str, object]) -> dict[str, object]:
     return client.get(f"/api/rooms/{room['roomCode']}").json()
 
 
+def test_rematch_and_chorus_lifecycle(client, monkeypatch):
+    song = Song("fixture", "Title", "Artist", None, "private.mp3", 10, 8, 24.5, 6)
+    monkeypatch.setattr(game_api, "load_songs", lambda _: (song,))
+    room, player, _ = prepare_active_round(client)
+    code = room["roomCode"]
+    screen_url = f"/api/rooms/{code}/screen"
+    commands_url = f"{screen_url}/commands"
+    headers = bearer(room["hostToken"])
+    active = snapshot(client, room)
+    round_id = active["game"]["currentRound"]["id"]
+    assert client.get(screen_url).json()["chorusPlayback"] is None
+    assert host_command(client, room, "rematch").status_code == 409
+    assert host_command(client, room, "rematch", token=player["playerToken"]).status_code == 401
+    assert host_command(client, room, "rematch", token=create_room(client)["hostToken"]).status_code == 401
+    assert client.post(f"/api/rooms/{code}/game/rematch").status_code == 401
+    command = {"command": "replay_chorus", "roundId": round_id}
+    assert client.post(commands_url, json=command, headers=headers).status_code == 409
+    assert buzz(client, room, player).status_code == 200
+    assert host_command(client, room, "round/judge", {"correct": True}).status_code == 200
+    reveal = snapshot(client, room)
+    assert reveal["game"]["currentRound"]["result"]["chorusAvailable"]
+    assert "chorusPlayback" not in reveal
+    assert "private.mp3" not in str(reveal)
+    assert client.get(screen_url).json()["chorusPlayback"] == {
+        "mediaUrl": "/api/media/songs/fixture", "start": 24.5, "duration": 6,
+    }
+    broadcast = AsyncMock()
+    monkeypatch.setattr(connection_manager, "broadcast_screen_command", broadcast)
+    assert client.post(commands_url, json=command).status_code == 401
+    assert client.post(commands_url, json={**command, "roundId": "old"}, headers=headers).status_code == 409
+    broadcast.assert_not_awaited()
+    for action in ("pause_chorus", "resume_chorus", "replay_chorus"):
+        assert client.post(commands_url, json={**command, "command": action}, headers=headers).status_code == 202
+    assert broadcast.await_count == 3
+    assert snapshot(client, room) == reveal
+    assert host_command(client, room, "round/scoreboard").status_code == 200
+    assert snapshot(client, room)["game"]["scores"][0]["points"] == 100
+    assert host_command(client, room, "round/finish").status_code == 200
+    finished = snapshot(client, room)
+    updates = AsyncMock()
+    monkeypatch.setattr(connection_manager, "broadcast_room_updated", updates)
+    response = host_command(client, room, "rematch")
+    assert response.status_code == 200
+    lobby = response.json()
+    assert lobby == snapshot(client, room)
+    assert lobby["roomCode"] == code
+    assert lobby["players"] == finished["players"]
+    assert lobby["version"] == finished["version"] + 1
+    assert lobby["game"]["status"] == "lobby"
+    assert not lobby["game"]["scores"]
+    assert lobby["game"]["currentRound"] is None
+    assert lobby["game"]["mode"] is None
+    assert room["hostToken"] not in response.text
+    assert player["playerToken"] not in response.text
+    assert host_command(client, room, "rematch").status_code == 409
+    updates.assert_awaited_once_with(code, lobby["version"])
+    assert host_command(client, room, "configure", {"mode": "guess_song"}).status_code == 200
+    assert host_command(client, room, "start").status_code == 200
+    assert host_command(client, room, "round/activate").status_code == 200
+    assert snapshot(client, room)["game"]["currentRound"]["id"] != round_id
+    assert buzz(client, room, player).status_code == 200
+
+
 def test_configure_and_start_use_manifest_order_and_hide_song(client: TestClient) -> None:
     room = create_room(client)
     join(client, room, "Player")

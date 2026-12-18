@@ -1,5 +1,6 @@
-import { Alert } from 'antd'
+import { Alert, Button } from 'antd'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { ApiError } from '../../api/client'
 import { submitPlayerAction } from '../../api/game'
@@ -17,6 +18,7 @@ type PlayerGamePanelProps = {
 
 export function PlayerGamePanel({ room, playerId, playerToken, realtimeStatus }: PlayerGamePanelProps) {
   const [pending, setPending] = useState(false)
+  const [waiting, setWaiting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const round = room.game.currentRound
   const responderId = round?.modeState?.currentResponderId
@@ -42,7 +44,14 @@ export function PlayerGamePanel({ room, playerId, playerToken, realtimeStatus }:
   }
 
   if (room.game.status === 'finished') {
-    return <GameState title="Игра окончена" score={ownScore}><GameScoreboard players={room.players} scores={room.game.scores} currentPlayerId={playerId} /></GameState>
+    return (
+      <GameState title="Игра окончена" score={ownScore}>
+        <GameScoreboard players={room.players} scores={room.game.scores} currentPlayerId={playerId} />
+        {waiting ? <p role="status">Ожидаем, когда ведущий начнёт новую игру</p> :
+          <Button onClick={() => setWaiting(true)}>Новая игра</Button>}
+        <Link to="/">На главную</Link>
+      </GameState>
+    )
   }
   if (round?.phase === 'scoreboard') {
     return <GameState title="Результаты" score={ownScore}><GameScoreboard players={room.players} scores={room.game.scores} currentPlayerId={playerId} /></GameState>
@@ -52,7 +61,10 @@ export function PlayerGamePanel({ room, playerId, playerToken, realtimeStatus }:
       <GameState title={round.result.song.title} score={ownScore}>
         <p className={styles.artist}>{round.result.song.artist}</p>
         {round.result.song.year && <p>{round.result.song.year}</p>}
-        <p>{round.result.winnerPlayerId === playerId ? 'Вы угадали!' : 'Раунд завершён'}</p>
+        <p>{round.result.winnerPlayerId === playerId ? 'Вы угадали! +100 очков' :
+          round.result.winnerPlayerId ? `Правильно ответил: ${room.players.find((player) => player.id === round.result?.winnerPlayerId)?.name ?? ''}` :
+          'Никто не угадал'}</p>
+        {round.result.chorusAvailable && <p>Поём вместе!</p>}
       </GameState>
     )
   }

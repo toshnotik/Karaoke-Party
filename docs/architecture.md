@@ -202,7 +202,7 @@ stateDiagram-v2
   Lobby --> Ready: game configured
   Ready --> Playing: host starts game
   Playing --> Finished: final round complete
-  Finished --> [*]
+  Finished --> Lobby: authenticated Host rematch
 ```
 
 While the game is playing, each round follows its own lifecycle:
@@ -309,6 +309,17 @@ authenticates the room Host and validates the current Guess Song state. It is no
 a Game Engine transition, is not placed in `RoomSnapshot`, and does not increment
 `Room.version`. Rejected commands emit no event. This is a focused playback
 contract rather than a generic command bus.
+
+Screen commands carry the server-generated round UUID. Chorus pause, resume,
+and replay require the matching reveal round and a configured chorus.
+Only the Screen snapshot carries chorus playback URL and timing during reveal.
+The public result exposes an availability flag. Screen keeps its position
+locally and starts the chorus once per reveal after audio unlock.
+
+An authenticated Host rematch replaces the finished game state under the room
+lock, publishes one version update, and returns the lobby snapshot. Room code,
+roster, and credentials are preserved. Fresh round UUIDs distinguish successive
+games even when their round numbers repeat.
 
 Clients should treat WebSocket events as hints that backend state changed.
 For complex recovery, reconnect, or version mismatch, the client should fetch `GET /api/rooms/{room_code}` and replace local room state with the backend snapshot.

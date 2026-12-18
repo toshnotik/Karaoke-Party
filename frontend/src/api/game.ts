@@ -1,5 +1,6 @@
 import { apiRequest } from './client'
-import type { CommandResponse } from './types'
+import type { CommandResponse, RoomSnapshot } from './types'
+import type { ScreenCommand } from '../realtime/events'
 
 type ActionValue = string | number | boolean | null
 
@@ -7,12 +8,12 @@ function authorization(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}` }
 }
 
-function hostCommand(
+function hostCommand<T = CommandResponse>(
   roomCode: string,
   hostToken: string,
   path: string,
   body?: object,
-): Promise<CommandResponse> {
+): Promise<T> {
   return apiRequest(
     `/api/rooms/${encodeURIComponent(roomCode)}/game/${path}`,
     {
@@ -24,6 +25,10 @@ function hostCommand(
       body: body === undefined ? undefined : JSON.stringify(body),
     },
   )
+}
+
+export function rematchGame(roomCode: string, hostToken: string): Promise<RoomSnapshot> {
+  return hostCommand<RoomSnapshot>(roomCode, hostToken, 'rematch')
 }
 
 export function configureGame(
@@ -102,7 +107,14 @@ export function submitPlayerAction(
 export function continueScreenAudio(
   roomCode: string,
   hostToken: string,
-): Promise<{ command: 'continue_audio' }> {
+  roundId?: string,
+): Promise<{ command: ScreenCommand }> {
+  return sendScreenCommand(roomCode, hostToken, 'continue_audio', roundId)
+}
+
+export function sendScreenCommand(
+  roomCode: string, hostToken: string, command: ScreenCommand, roundId?: string,
+): Promise<{ command: ScreenCommand }> {
   return apiRequest(
     `/api/rooms/${encodeURIComponent(roomCode)}/screen/commands`,
     {
@@ -111,7 +123,7 @@ export function continueScreenAudio(
         ...authorization(hostToken),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ command: 'continue_audio' }),
+      body: JSON.stringify({ command, roundId }),
     },
   )
 }

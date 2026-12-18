@@ -57,3 +57,26 @@ def test_rejects_invalid_manifests(
 def test_rejects_missing_manifest(tmp_path: Path) -> None:
     with pytest.raises(InvalidGameConfiguration, match="not found"):
         load_songs(tmp_path / "missing.json")
+
+
+@pytest.mark.parametrize("chorus", [
+    {"chorus_start": 3},
+    {"chorus_duration": 8},
+    {"chorus_start": -1, "chorus_duration": 8},
+    {"chorus_start": 0, "chorus_duration": 0},
+    {"chorus_start": float("inf"), "chorus_duration": 8},
+    {"chorus_start": 0, "chorus_duration": float("nan")},
+    {"chorus_start": True, "chorus_duration": 8},
+])
+def test_rejects_invalid_chorus(tmp_path, chorus):
+    path = tmp_path / "songs.json"
+    write_manifest(path, [{**valid_song(), **chorus}])
+    with pytest.raises(InvalidGameConfiguration, match="invalid field values"):
+        load_songs(path)
+
+
+def test_loads_optional_chorus(tmp_path):
+    path = tmp_path / "songs.json"
+    write_manifest(path, [{**valid_song(), "chorus_start": 0.5, "chorus_duration": 8}])
+    song, = load_songs(path)
+    assert (song.chorus_start, song.chorus_duration) == (0.5, 8)

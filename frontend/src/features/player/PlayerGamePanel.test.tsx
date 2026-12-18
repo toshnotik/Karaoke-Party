@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -57,7 +58,7 @@ describe('PlayerGamePanel', () => {
     expect(screen.queryByRole('button', { name: 'ЗНАЮ!' })).not.toBeInTheDocument()
   })
 
-  it('shows reveal, scoreboard, and final scoreboard', () => {
+  it('shows reveal, scoreboard, and final scoreboard', async () => {
     const room = activeRoom()
     room.game.currentRound!.phase = 'reveal'
     room.game.currentRound!.result = {
@@ -71,7 +72,10 @@ describe('PlayerGamePanel', () => {
     rerender(<PlayerGamePanel room={room} playerId="player-1" playerToken="token" realtimeStatus="connected" />)
     expect(screen.getByText('Результаты')).toBeInTheDocument()
     room.game.status = 'finished'; room.status = 'finished'
-    rerender(<PlayerGamePanel room={room} playerId="player-1" playerToken="token" realtimeStatus="connected" />)
+    rerender(<MemoryRouter><PlayerGamePanel room={room} playerId="player-1" playerToken="token" realtimeStatus="connected" /></MemoryRouter>)
     expect(screen.getByText('Игра окончена')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'На главную' })).toHaveAttribute('href', '/')
+    await userEvent.click(screen.getByRole('button', { name: 'Новая игра' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Ожидаем, когда ведущий начнёт новую игру')
   })
 })

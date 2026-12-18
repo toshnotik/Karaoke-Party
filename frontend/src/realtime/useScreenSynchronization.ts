@@ -4,28 +4,30 @@ import { getScreenRoom } from '../api/rooms'
 import type { ScreenSnapshot } from '../api/types'
 import type { RealtimeStatus } from '../stores/roomStore'
 import { RoomSynchronizer } from './roomSynchronizer'
+import type { ScreenCommandEvent } from './events'
 
 type ScreenSynchronization = {
   screen: ScreenSnapshot | null
   loading: boolean
   error: string | null
   realtimeStatus: RealtimeStatus
-  continueAudioRequest: number
 }
 
-export function useScreenSynchronization(roomCode: string): ScreenSynchronization {
+export function useScreenSynchronization(
+  roomCode: string,
+  onCommand: (event: ScreenCommandEvent) => void,
+): ScreenSynchronization {
   const screenRef = useRef<ScreenSnapshot | null>(null)
   const [state, setState] = useState<ScreenSynchronization>({
     screen: null,
     loading: true,
     error: null,
     realtimeStatus: 'disconnected',
-    continueAudioRequest: 0,
   })
 
   useEffect(() => {
     screenRef.current = null
-    setState({ screen: null, loading: true, error: null, realtimeStatus: 'disconnected', continueAudioRequest: 0 })
+    setState({ screen: null, loading: true, error: null, realtimeStatus: 'disconnected' })
     const synchronizer = new RoomSynchronizer<ScreenSnapshot>({
       roomCode,
       getRoom: () => screenRef.current,
@@ -46,15 +48,18 @@ export function useScreenSynchronization(roomCode: string): ScreenSynchronizatio
       },
       setRealtimeStatus: (realtimeStatus) =>
         setState((current) => ({ ...current, realtimeStatus })),
-      onScreenCommand: () =>
-        setState((current) => ({
-          ...current,
-          continueAudioRequest: current.continueAudioRequest + 1,
-        })),
+      onScreenCommand: (event) => {
+        const screen = screenRef.current
+        if (screen?.roomCode === event.roomCode && screen.game.currentRound?.id === event.roundId) {
+          if (event.command === 'continue_audio' ? screen.playback : screen.chorusPlayback) {
+            onCommand(event)
+          }
+        }
+      },
     })
     void synchronizer.start()
     return () => synchronizer.stop()
-  }, [roomCode])
+  }, [roomCode, onCommand])
 
   return state
 }

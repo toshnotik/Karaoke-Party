@@ -157,6 +157,7 @@ export function PlayerPage() {
           <ConnectionStatus status={realtimeStatus} />
         </header>
         <PlayerGamePanel
+          key={room.game.currentRound?.id ?? room.game.status}
           room={room}
           playerId={credentials.playerId}
           playerToken={credentials.token}

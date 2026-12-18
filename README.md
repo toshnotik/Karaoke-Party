@@ -110,6 +110,29 @@ Active rooms are process-local and are cleared when the backend restarts.
 
 ## Realtime
 
+After the final results, the Host can choose **Новая игра** to return everyone
+to the same lobby with the same QR code and credentials. Scores reset, and the
+Host selects the mode again.
+
+To enable sing-along during reveal, add both optional fields to a song entry:
+
+```json
+{
+  "id": "example",
+  "title": "Example song",
+  "artist": "Example artist",
+  "audio_file": "example.mp3",
+  "preview_start": 30,
+  "preview_duration": 8,
+  "chorus_start": 65,
+  "chorus_duration": 30
+}
+```
+
+Set the start and duration manually in seconds. Songs without both fields use
+the ordinary reveal. After a Screen refresh, unlock audio again to play the
+chorus from its start. Playback controls sent during a disconnect are lost.
+
 Clients connect to `WS /ws/rooms/{roomCode}` and receive versioned
 `room.connected` and `room.updated` events. An authenticated Host may also send
 the ephemeral `screen.command` event for playback-only actions. It does not

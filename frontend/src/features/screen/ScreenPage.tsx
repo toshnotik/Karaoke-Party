@@ -1,10 +1,11 @@
 import { Button } from 'antd'
 import { QRCodeSVG } from 'qrcode.react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
 import type { ScreenSnapshot } from '../../api/types'
 import { useScreenSynchronization } from '../../realtime/useScreenSynchronization'
+import type { ScreenCommandEvent } from '../../realtime/events'
 import { Brand } from '../../shared/components/Brand/Brand'
 import { ConnectionStatus } from '../../shared/components/ConnectionStatus/ConnectionStatus'
 import { GameScoreboard } from '../../shared/components/GameScoreboard/GameScoreboard'
@@ -16,30 +17,38 @@ import styles from './ScreenPage.module.scss'
 
 export function ScreenPage() {
   const roomCode = useParams().roomCode?.toUpperCase() ?? ''
-  const { screen, loading, error, realtimeStatus, continueAudioRequest } = useScreenSynchronization(roomCode)
   const [unlocked, setUnlocked] = useState(false)
   const [audioStatus, setAudioStatus] = useState<AudioStatus>('idle')
   const controllerRef = useRef<GuessSongAudioController | null>(null)
-  if (controllerRef.current === null) {
-    controllerRef.current = new GuessSongAudioController(new Audio(), setAudioStatus)
-  }
-
+  const onCommand = useCallback((event: ScreenCommandEvent) => {
+    void controllerRef.current?.command(event.roundId, event.command)
+  }, [])
+  const { screen, loading, error, realtimeStatus } = useScreenSynchronization(roomCode, onCommand)
   const round = screen?.game.currentRound
-  const responderId = round?.modeState?.currentResponderId
+  const chorus = screen?.chorusPlayback
+  const playback = screen?.playback
+  const roundId = round?.id ?? null
+  const responderPending = Boolean(round?.modeState?.currentResponderId)
   useEffect(() => {
-    if (!screen || !round) return
-    void controllerRef.current?.sync({
-      roundId: round.id,
-      playback: screen.playback,
-      responderPending: responderId !== null,
-    })
-  }, [responderId, round, screen])
-  useEffect(() => {
-    if (continueAudioRequest > 0) {
-      void controllerRef.current?.continueSegment()
+    const controller = new GuessSongAudioController(new Audio(), setAudioStatus)
+    controllerRef.current = controller
+    return () => {
+      controllerRef.current = null
+      controller.destroy()
     }
-  }, [continueAudioRequest])
-  useEffect(() => () => controllerRef.current?.destroy(), [])
+  }, [])
+  useEffect(() => {
+    void controllerRef.current?.sync({
+      roundId,
+      playback: chorus ? {
+        mediaUrl: chorus.mediaUrl,
+        previewStart: chorus.start,
+        previewDuration: chorus.duration,
+      } : playback ?? null,
+      responderPending,
+      chorus: Boolean(chorus),
+    })
+  }, [roundId, playback, chorus, responderPending, unlocked])
 
   if (loading && screen === null) return <RoomPageState loading screen />
   if (error || screen === null) return <RoomPageState screen message={error ?? undefined} />
@@ -48,13 +57,6 @@ export function ScreenPage() {
     controllerRef.current?.unlock()
     setUnlocked(true)
     setAudioStatus('idle')
-    if (round) {
-      void controllerRef.current?.sync({
-        roundId: round.id,
-        playback: screen.playback,
-        responderPending: responderId !== null,
-      })
-    }
   }
 
   return (
@@ -86,11 +88,17 @@ function ScreenGameView({ screen, audioStatus, onRetry }: { screen: ScreenSnapsh
     const winner = screen.players.find((player) => player.id === round.result?.winnerPlayerId)
     return (
       <section className={styles.center}>
-        <p className={styles.kicker}>Правильный ответ</p>
+        <p className={styles.kicker}>{winner ? 'Правильный ответ!' : 'Никто не угадал'}</p>
         <h1 className={styles.songTitle}>{round.result.song.title}</h1>
         <h2>{round.result.song.artist}</h2>
         {round.result.song.year && <p>{round.result.song.year}</p>}
-        <strong className={styles.winner}>{winner ? `Угадал: ${winner.name}` : 'Никто не угадал'}</strong>
+        {winner && <strong className={styles.winner}>{`Угадал: ${winner.name}`} · +100 очков</strong>}
+        {screen.chorusPlayback && <h2>Поём вместе!</h2>}
+        {screen.chorusPlayback && audioStatus === 'chorus-ended' && <p>Припев закончился</p>}
+        {screen.chorusPlayback && audioStatus === 'missing' && <p>Не найден аудиофайл для этой песни</p>}
+        {screen.chorusPlayback && audioStatus === 'error' && (
+          <><p>Не удалось воспроизвести припев</p><Button onClick={onRetry}>Повторить</Button></>
+        )}
       </section>
     )
   }

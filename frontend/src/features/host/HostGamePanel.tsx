@@ -1,5 +1,6 @@
 import { Alert, Button } from 'antd'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import {
   activateRound,
@@ -7,13 +8,16 @@ import {
   configureGame,
   finishRound,
   judgeRound,
+  rematchGame,
+  sendScreenCommand,
   revealRound,
   showScoreboard,
   startGame,
 } from '../../api/game'
 import { ApiError } from '../../api/client'
 import type { RoomSnapshot } from '../../api/types'
-import type { RealtimeStatus } from '../../stores/roomStore'
+import { useRoomStore, type RealtimeStatus } from '../../stores/roomStore'
+import type { ScreenCommand } from '../../realtime/events'
 import { GameScoreboard } from '../../shared/components/GameScoreboard/GameScoreboard'
 import styles from './HostGamePanel.module.scss'
 
@@ -33,10 +37,15 @@ type CommandName =
   | 'judge-correct'
   | 'judge-wrong'
   | 'continue-audio'
+  | 'rematch'
+  | 'pause_chorus'
+  | 'resume_chorus'
+  | 'replay_chorus'
 
 function availableCommands(room: RoomSnapshot): CommandName[] {
   if (room.game.status === 'lobby') return ['configure-guess-song']
   if (room.game.status === 'ready') return ['start']
+  if (room.game.status === 'finished') return ['rematch']
   if (room.game.status !== 'playing') return []
   switch (room.game.currentRound?.phase) {
     case 'intro': return ['activate']
@@ -52,6 +61,7 @@ function availableCommands(room: RoomSnapshot): CommandName[] {
 
 export function HostGamePanel({ room, hostToken, realtimeStatus }: HostGamePanelProps) {
   const [running, setRunning] = useState<CommandName | null>(null)
+  const pending = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const available = availableCommands(room)
   const round = room.game.currentRound
@@ -61,15 +71,29 @@ export function HostGamePanel({ room, hostToken, realtimeStatus }: HostGamePanel
   const winner = room.players.find(
     (player) => player.id === round?.result?.winnerPlayerId,
   )
+  const points = new Map(room.game.scores.filter((score) => score.targetType === 'player').map((score) => [score.targetId, score.points]))
+  const highestScore = Math.max(0, ...room.players.map(({ id }) => points.get(id) ?? 0))
+  const leaders = room.players.filter(({ id }) => (points.get(id) ?? 0) === highestScore)
   const commands: Array<{
     name: CommandName
     label: string
     run: () => Promise<unknown>
   }> = [
     {
+      name: 'rematch',
+      label: 'Новая игра',
+      run: async () => {
+        const snapshot = await rematchGame(room.roomCode, hostToken)
+        const store = useRoomStore.getState()
+        if (store.room?.roomCode === snapshot.roomCode && store.room.version <= snapshot.version) {
+          store.setRoom(snapshot)
+        }
+      },
+    },
+    {
       name: 'continue-audio',
       label: 'Продолжить фрагмент',
-      run: () => continueScreenAudio(room.roomCode, hostToken),
+      run: () => continueScreenAudio(room.roomCode, hostToken, round?.id),
     },
     {
       name: 'configure-guess-song',
@@ -114,6 +138,8 @@ export function HostGamePanel({ room, hostToken, realtimeStatus }: HostGamePanel
   ]
 
   const execute = async (command: (typeof commands)[number]) => {
+    if (pending.current) return
+    pending.current = true
     setRunning(command.name)
     setError(null)
     try {
@@ -121,6 +147,7 @@ export function HostGamePanel({ room, hostToken, realtimeStatus }: HostGamePanel
     } catch (commandError) {
       setError(commandErrorMessage(command.name, commandError))
     } finally {
+      pending.current = false
       setRunning(null)
     }
   }
@@ -133,6 +160,12 @@ export function HostGamePanel({ room, hostToken, realtimeStatus }: HostGamePanel
           {responder ? `Отвечает ${responder.name}` : panelTitle(room)}
         </h2>
       </div>
+      {room.game.status === 'finished' && (
+        <>
+          {leaders.length > 0 && <p>{leaders.length === 1 ? 'Победитель' : 'Лидеры'}: {leaders.map(({ name }) => name).join(', ')} · {highestScore}</p>}
+          <Link to="/">На главную</Link>
+        </>
+      )}
       <div className={styles.commands}>
         {commands.filter((command) => available.includes(command.name)).map((command) => (
           <Button
@@ -152,7 +185,25 @@ export function HostGamePanel({ room, hostToken, realtimeStatus }: HostGamePanel
         <div className={styles.reveal}>
           <strong>{round.result.song.title}</strong>
           <span>{round.result.song.artist}{round.result.song.year ? ` · ${round.result.song.year}` : ''}</span>
-          <span>{winner ? `Угадал: ${winner.name}` : 'Никто не угадал'}</span>
+          <span>{winner ? `Угадал: ${winner.name} · +100 очков` : 'Никто не угадал'}</span>
+          {round.result.chorusAvailable && (
+            <section aria-label="Припев">
+              <h3>Припев</h3>
+              <div className={styles.commands}>
+                {([
+                  ['pause_chorus', 'Пауза'],
+                  ['resume_chorus', 'Продолжить'],
+                  ['replay_chorus', 'Повторить припев'],
+                ] as const satisfies readonly (readonly [ScreenCommand, string])[]).map(([name, label]) => (
+                  <Button key={name} disabled={running !== null || realtimeStatus !== 'connected'}
+                    loading={running === name}
+                    onClick={() => void execute({ name, label, run: () => sendScreenCommand(room.roomCode, hostToken, name, round.id) })}>
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
       {room.game.status !== 'lobby' && (

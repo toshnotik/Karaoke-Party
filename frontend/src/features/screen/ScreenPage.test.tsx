@@ -4,17 +4,19 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import type { ScreenSnapshot } from '../../api/types'
+import type { ScreenCommandEvent } from '../../realtime/events'
 import { roomSnapshot } from '../../test/fixtures'
 import { ScreenPage } from './ScreenPage'
 
 let currentScreen: ScreenSnapshot
-let continueAudioRequest = 0
+let onCommand: (event: ScreenCommandEvent) => void
 let changeAudioStatus: ((status: string) => void) | undefined
 const continueSegment = vi.fn()
 vi.mock('../../realtime/useScreenSynchronization', () => ({
-  useScreenSynchronization: () => ({
-    screen: currentScreen, loading: false, error: null, realtimeStatus: 'connected', continueAudioRequest,
-  }),
+  useScreenSynchronization: (_roomCode: string, handler: typeof onCommand) => {
+    onCommand = handler
+    return { screen: currentScreen, loading: false, error: null, realtimeStatus: 'connected' }
+  },
 }))
 vi.mock('./audioController', () => ({
   GuessSongAudioController: class {
@@ -23,7 +25,7 @@ vi.mock('./audioController', () => ({
     }
     unlock = vi.fn()
     sync = vi.fn()
-    continueSegment = continueSegment
+    command = continueSegment
     retry = vi.fn()
     destroy = vi.fn()
   },
@@ -46,7 +48,6 @@ function renderScreen() {
 
 beforeEach(() => {
   currentScreen = makeScreen()
-  continueAudioRequest = 0
   continueSegment.mockReset()
 })
 
@@ -83,7 +84,7 @@ it('shows intro, listening, responder, and reveal states', async () => {
   }
   view.rerender(<MemoryRouter initialEntries={['/screen/K7PM']}><Routes><Route path="/screen/:roomCode" element={<ScreenPage />} /></Routes></MemoryRouter>)
   expect(screen.getByText('Песня')).toBeInTheDocument()
-  expect(screen.getByText('Угадал: Борис')).toBeInTheDocument()
+  expect(screen.getByText(/Угадал: Борис/)).toBeInTheDocument()
 })
 
 it('shows sorted scoreboard and finished state', async () => {
@@ -109,15 +110,14 @@ it('shows fragment ended without changing the active round and handles continue 
     currentRound: { id: 'r1', number: 1, phase: 'active', prompt: 'Guess', result: null,
       modeState: { currentResponderId: null, excludedPlayerIds: [] } },
   }
-  const view = renderScreen()
+  renderScreen()
   await userEvent.click(screen.getByRole('button', { name: 'Готов к игре' }))
   act(() => changeAudioStatus?.('fragment-ended'))
   expect(screen.getByText('Фрагмент закончился')).toBeInTheDocument()
   expect(currentScreen.game.currentRound?.phase).toBe('active')
 
-  continueAudioRequest = 1
-  view.rerender(<MemoryRouter initialEntries={['/screen/K7PM']}><Routes><Route path="/screen/:roomCode" element={<ScreenPage />} /></Routes></MemoryRouter>)
-  expect(continueSegment).toHaveBeenCalledOnce()
+  onCommand({ type: 'screen.command', roomCode: 'K7PM', command: 'continue_audio', roundId: 'r1' })
+  expect(continueSegment).toHaveBeenCalledWith('r1', 'continue_audio')
 })
 
 it('shows all tied leaders including a zero-score finish', async () => {

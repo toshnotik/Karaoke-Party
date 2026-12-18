@@ -24,9 +24,10 @@ describe('RoomSynchronizer', () => {
     await synchronizer.start()
     loadRoom.mockClear()
 
-    onEvent?.({ type: 'screen.command', roomCode: 'K7PM', command: 'continue_audio' })
+    const event = { type: 'screen.command', roomCode: 'K7PM', command: 'continue_audio', roundId: 'r1' } as const
+    onEvent?.(event)
 
-    expect(onScreenCommand).toHaveBeenCalledWith('continue_audio')
+    expect(onScreenCommand).toHaveBeenCalledWith(event)
     expect(loadRoom).not.toHaveBeenCalled()
   })
 

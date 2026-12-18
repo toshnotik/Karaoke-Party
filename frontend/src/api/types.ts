@@ -16,6 +16,7 @@ export type PublicRoundResult = {
     year: number | null
   } | null
   winnerPlayerId: string | null
+  chorusAvailable?: boolean
 }
 
 export type PublicModeState = {
@@ -62,6 +63,7 @@ export type ScreenPlayback = {
 }
 
 export type ScreenSnapshot = RoomSnapshot & {
+  chorusPlayback?: { mediaUrl: string; start: number; duration: number } | null
   playback: ScreenPlayback | null
 }
 

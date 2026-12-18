@@ -1,5 +1,5 @@
 import type { RealtimeStatus } from '../stores/roomStore'
-import type { RoomEvent } from './events'
+import type { RoomEvent, ScreenCommandEvent } from './events'
 import { RoomSocket } from './roomSocket'
 
 type VersionedSnapshot = { version: number }
@@ -9,7 +9,7 @@ type RoomSynchronizerOptions<Snapshot extends VersionedSnapshot> = {
   getRoom: () => Snapshot | null
   loadRoom: () => Promise<Snapshot>
   setRealtimeStatus: (status: RealtimeStatus) => void
-  onScreenCommand?: (command: 'continue_audio') => void
+  onScreenCommand?: (event: ScreenCommandEvent) => void
   createSocket?: (
     onEvent: (event: RoomEvent) => void,
     onStatusChange: (status: RealtimeStatus) => void,
@@ -54,7 +54,7 @@ export class RoomSynchronizer<Snapshot extends VersionedSnapshot> {
 
   private handleEvent(event: RoomEvent): void {
     if (event.type === 'screen.command') {
-      this.options.onScreenCommand?.(event.command)
+      this.options.onScreenCommand?.(event)
       return
     }
     const localVersion = this.options.getRoom()?.version ?? 0

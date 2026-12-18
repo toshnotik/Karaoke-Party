@@ -7,6 +7,38 @@ describe('GuessSongAudioController', () => {
   let controller: GuessSongAudioController
   let statusChanged: Mock<(status: AudioStatus) => void>
 
+  it('plays reveal once and guards chorus controls across round changes', async () => {
+    const reveal = {
+      roundId: 'round-1', chorus: true, responderPending: false,
+      playback: { mediaUrl: '/api/media/songs/fixture', previewStart: 24.5, previewDuration: 6 },
+    }
+    await controller.sync(reveal)
+    expect(audio.currentTime).toBe(24.5)
+    expect(audio.play).toHaveBeenCalledTimes(1)
+    audio.currentTime = 27
+    await controller.command('round-1', 'pause_chorus')
+    await controller.sync({ ...reveal })
+    expect(statusChanged).toHaveBeenLastCalledWith('paused')
+    expect(audio.currentTime).toBe(27)
+    await controller.command('old-round', 'replay_chorus')
+    expect(audio.play).toHaveBeenCalledTimes(1)
+    await controller.command('round-1', 'resume_chorus')
+    expect(audio.currentTime).toBe(27)
+    audio.currentTime = 30.5
+    audio.dispatchEvent(new Event('timeupdate'))
+    expect(statusChanged).toHaveBeenLastCalledWith('chorus-ended')
+    await controller.command('round-1', 'replay_chorus')
+    expect(audio.currentTime).toBe(24.5)
+    audio.dispatchEvent(new Event('ended'))
+    expect(statusChanged).toHaveBeenLastCalledWith('chorus-ended')
+    await controller.sync({ ...reveal, playback: null, chorus: false })
+    await controller.sync({ roundId: null, playback: null, responderPending: false })
+    await controller.command('round-1', 'resume_chorus')
+    expect(audio.play).toHaveBeenCalledTimes(3)
+    await controller.sync({ ...reveal, roundId: 'new-round' })
+    expect(audio.play).toHaveBeenCalledTimes(4)
+  })
+
   beforeEach(() => {
     audio = document.createElement('audio')
     vi.spyOn(audio, 'play').mockResolvedValue()

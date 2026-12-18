@@ -1,8 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-import { continueScreenAudio, startGame } from '../../api/game'
+import { continueScreenAudio, rematchGame, startGame } from '../../api/game'
 import { useRoomStore } from '../../stores/roomStore'
 import { roomSnapshot } from '../../test/fixtures'
 import { HostGamePanel } from './HostGamePanel'
@@ -13,6 +14,7 @@ vi.mock('../../api/game', () => ({
   continueScreenAudio: vi.fn(),
   finishRound: vi.fn(),
   judgeRound: vi.fn(),
+  rematchGame: vi.fn(),
   revealRound: vi.fn(),
   showScoreboard: vi.fn(),
   startGame: vi.fn(),
@@ -20,6 +22,24 @@ vi.mock('../../api/game', () => ({
 
 const mockedStartGame = vi.mocked(startGame)
 const mockedContinueAudio = vi.mocked(continueScreenAudio)
+
+it('waits for the rematch snapshot and sends only one pending request', async () => {
+  const lobby = roomSnapshot()
+  const room = roomSnapshot()
+  room.game.status = 'finished'
+  useRoomStore.getState().setRoom(room)
+  let resolve!: (value: typeof lobby) => void
+  const rematch = vi.mocked(rematchGame)
+  rematch.mockReturnValueOnce(new Promise((done) => { resolve = done }))
+  render(<MemoryRouter><HostGamePanel room={room} hostToken="host-secret" realtimeStatus="connected" /></MemoryRouter>)
+  const button = screen.getByRole('button', { name: 'Новая игра' })
+  await userEvent.click(button)
+  await userEvent.click(button)
+  expect(rematch).toHaveBeenCalledTimes(1)
+  expect(useRoomStore.getState().room?.game.status).toBe('finished')
+  resolve(lobby)
+  await waitFor(() => expect(useRoomStore.getState().room?.game.status).toBe('lobby'))
+})
 
 beforeEach(() => {
   mockedStartGame.mockReset()
@@ -136,7 +156,7 @@ it('sends an ephemeral continue command and disables commands while disconnected
   }
   const view = render(<HostGamePanel room={room} hostToken="host-secret" realtimeStatus="connected" />)
   await userEvent.click(screen.getByRole('button', { name: 'Продолжить фрагмент' }))
-  expect(mockedContinueAudio).toHaveBeenCalledWith(room.roomCode, 'host-secret')
+  expect(mockedContinueAudio).toHaveBeenCalledWith(room.roomCode, 'host-secret', room.game.currentRound?.id)
   await waitFor(() => expect(screen.getByRole('button', { name: /Продолжить фрагмент/ })).toBeEnabled())
 
   view.rerender(<HostGamePanel room={room} hostToken="host-secret" realtimeStatus="reconnecting" />)

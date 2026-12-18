@@ -9,6 +9,7 @@ from app.game.modes.base import GameMode
 from app.game.state import (
     ActionValue,
     GameStatus,
+    GameState,
     PlayerAction,
     RoundPhase,
     RoundState,
@@ -18,6 +19,12 @@ from app.rooms.models import Room
 
 
 class GameEngine:
+    def rematch(self, room: Room) -> None:
+        if room.game.status is not GameStatus.FINISHED:
+            raise InvalidGameState("Only a finished game can be restarted")
+        room.game = GameState()
+        room.mark_public_state_changed()
+
     def configure_game(self, room: Room, mode: GameMode) -> None:
         if room.game.status is not GameStatus.LOBBY:
             raise InvalidGameState("Game can only be configured from the lobby")

@@ -1,10 +1,9 @@
-from typing import Literal
-
 from fastapi import WebSocket
 
 from app.realtime.messages import (
     RoomEvent,
     ScreenCommandEvent,
+    ScreenCommand,
     room_connected,
     room_updated,
     screen_command,
@@ -54,10 +53,11 @@ class ConnectionManager:
     async def broadcast_screen_command(
         self,
         room_code: str,
-        command: Literal["continue_audio"],
+        command: ScreenCommand,
+        round_id: str,
     ) -> None:
         normalized_code = room_code.upper()
-        event = screen_command(normalized_code, command)
+        event = screen_command(normalized_code, command, round_id)
         for websocket in tuple(self._connections.get(normalized_code, ())):
             try:
                 await self._send(websocket, event)

@@ -33,6 +33,7 @@ class PublicPlayer(ApiModel):
 
 
 class PublicRoundResult(ApiModel):
+    chorus_available: bool = False
     answer: str | None = None
     correct_player_ids: list[str]
     song: "PublicSong | None" = None
@@ -88,8 +89,15 @@ class ScreenPlayback(ApiModel):
     preview_duration: int
 
 
+class ChorusPlayback(ApiModel):
+    media_url: str
+    start: float
+    duration: float
+
+
 class ScreenSnapshot(RoomSnapshot):
     playback: ScreenPlayback | None
+    chorus_playback: ChorusPlayback | None = None
 
 
 class CreateRoomResponse(ApiModel):
@@ -153,7 +161,20 @@ def get_screen_room(room_code: str) -> ScreenSnapshot:
             preview_start=song.preview_start,
             preview_duration=song.preview_duration,
         )
-    return ScreenSnapshot(**public.model_dump(), playback=playback)
+    chorus = None
+    if (
+        round_state is not None
+        and round_state.phase is RoundPhase.REVEAL
+        and isinstance(round_state.mode_state, GuessSongRoundState)
+    ):
+        song = round_state.mode_state.song
+        if song.chorus_start is not None and song.chorus_duration is not None:
+            chorus = ChorusPlayback(
+                media_url=f"/api/media/songs/{song.id}",
+                start=song.chorus_start,
+                duration=song.chorus_duration,
+            )
+    return ScreenSnapshot(**public.model_dump(), playback=playback, chorus_playback=chorus)
 
 
 @router.post(
@@ -222,6 +243,7 @@ def _public_game(room: Room) -> PublicGame:
                     correct_player_ids=list(round_state.result.correct_player_ids),
                     song=PublicSong(title=song.title, artist=song.artist, year=song.year),
                     winner_player_id=round_state.mode_state.winner_player_id,
+                    chorus_available=song.chorus_start is not None,
                 )
             else:
                 result = PublicRoundResult(

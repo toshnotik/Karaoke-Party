@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from app.api.auth import require_host, require_player
+from app.api.rooms import RoomSnapshot, _room_snapshot
 from app.game.engine import GameEngine
 from app.game.errors import (
     InvalidGameConfiguration,
@@ -71,7 +72,9 @@ def _mode_for_configuration(identifier: str) -> GameMode | None:
 async def _mutate(
     room_code: str,
     command: Callable[[Room], object],
-) -> CommandResponse:
+    *,
+    snapshot: bool = False,
+) -> CommandResponse | RoomSnapshot:
     try:
         mutation = room_store.mutate_room(room_code, command)
     except RoomNotFoundError as error:
@@ -86,7 +89,17 @@ async def _mutate(
     room = mutation.room
     if mutation.changed:
         await connection_manager.broadcast_room_updated(room.room_code, room.version)
+    if snapshot:
+        return _room_snapshot(room)
     return CommandResponse(room_code=room.room_code, version=room.version)
+
+
+@router.post('/rematch', response_model=RoomSnapshot)
+async def rematch(
+    room_code: str,
+    _: Annotated[None, Depends(require_host)],
+) -> RoomSnapshot:
+    return cast(RoomSnapshot, await _mutate(room_code, engine.rematch, snapshot=True))
 
 
 @router.post('/configure', response_model=CommandResponse)

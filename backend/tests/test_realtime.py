@@ -211,13 +211,14 @@ def test_screen_command_uses_ephemeral_event_without_version() -> None:
     async def scenario() -> None:
         await manager.connect("ONE1", cast(WebSocket, screen), 7)
         screen.events.clear()
-        await manager.broadcast_screen_command("ONE1", "continue_audio")
+        await manager.broadcast_screen_command("ONE1", "continue_audio", "round-1")
 
     asyncio.run(scenario())
 
     assert screen.events == [
         {
             "type": "screen.command",
+            "roundId": "round-1",
             "roomCode": "ONE1",
             "command": "continue_audio",
         }

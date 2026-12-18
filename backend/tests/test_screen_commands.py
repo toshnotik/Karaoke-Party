@@ -75,7 +75,9 @@ def test_valid_host_emits_one_ephemeral_command_without_version_change(
     assert response.json() == {"command": "continue_audio"}
     after = client.get(f"/api/rooms/{room['roomCode']}").json()
     assert after["version"] == before["version"]
-    broadcast.assert_awaited_once_with(room["roomCode"], "continue_audio")
+    broadcast.assert_awaited_once_with(
+        room["roomCode"], "continue_audio", after["game"]["currentRound"]["id"]
+    )
 
 
 def test_screen_command_rejects_missing_invalid_cross_room_and_player_tokens(

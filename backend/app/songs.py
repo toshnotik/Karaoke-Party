@@ -1,4 +1,5 @@
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,6 +15,8 @@ class Song:
     audio_file: str
     preview_start: int
     preview_duration: int
+    chorus_start: float | None = None
+    chorus_duration: float | None = None
 
 
 def load_songs(path: Path) -> tuple[Song, ...]:
@@ -43,6 +46,18 @@ def load_songs(path: Path) -> tuple[Song, ...]:
                 f"Song at index {index} is missing required fields: {', '.join(missing)}"
             )
         try:
+            start = item.get("chorus_start")
+            duration = item.get("chorus_duration")
+            if "chorus_start" in item or "chorus_duration" in item:
+                if (
+                    type(start) not in (int, float)
+                    or type(duration) not in (int, float)
+                    or not math.isfinite(start)
+                    or not math.isfinite(duration)
+                    or start < 0
+                    or duration <= 0
+                ):
+                    raise ValueError("Invalid chorus segment")
             songs.append(
                 Song(
                     id=str(item["id"]),
@@ -52,9 +67,11 @@ def load_songs(path: Path) -> tuple[Song, ...]:
                     audio_file=str(item["audio_file"]),
                     preview_start=int(item["preview_start"]),
                     preview_duration=int(item["preview_duration"]),
+                    chorus_start=start,
+                    chorus_duration=duration,
                 )
             )
-        except (TypeError, ValueError) as error:
+        except (TypeError, ValueError, OverflowError) as error:
             raise InvalidGameConfiguration(
                 f"Song at index {index} contains invalid field values"
             ) from error
