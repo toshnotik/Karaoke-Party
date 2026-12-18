@@ -191,22 +191,29 @@ Team creation, team assignment, team scoring behavior, and team-mode UI are defe
 
 ### Room State
 
-Room state should be represented as an explicit state machine.
+A Room owns a `GameState` whose status represents the lifecycle of the whole game.
+The current `RoundState` has a separate phase so round progression is not encoded as room-wide statuses.
 The first version can keep active room state in process memory while persisting durable content and completed results as needed.
 If the backend restarts, active rooms may be lost unless persistence is added intentionally.
 
 ```mermaid
 stateDiagram-v2
   [*] --> Lobby
-  Lobby --> Configuring: host selects pack and mode
-  Configuring --> Ready: required settings complete
+  Lobby --> Ready: game configured
   Ready --> Playing: host starts game
-  Playing --> RoundIntro
-  RoundIntro --> RoundActive
-  RoundActive --> RoundReveal
-  RoundReveal --> Scoreboard
-  Scoreboard --> RoundIntro: next round
-  Scoreboard --> Finished: final round complete
+  Playing --> Finished: final round complete
+  Finished --> Lobby: authenticated Host rematch
+```
+
+While the game is playing, each round follows its own lifecycle:
+
+```mermaid
+stateDiagram-v2
+  [*] --> Intro
+  Intro --> Active
+  Active --> Reveal
+  Reveal --> Scoreboard
+  Scoreboard --> Finished
   Finished --> [*]
 ```
 
@@ -238,9 +245,13 @@ GET  /api/rooms/{room_code}
 POST /api/rooms/{room_code}/join
 # Deferred: POST /api/rooms/{room_code}/host/players
 # Deferred: POST /api/rooms/{room_code}/host/teams
-POST /api/rooms/{room_code}/host/start
-POST /api/rooms/{room_code}/host/next-round
-POST /api/rooms/{room_code}/players/{player_id}/answer
+POST /api/rooms/{room_code}/game/configure
+POST /api/rooms/{room_code}/game/start
+POST /api/rooms/{room_code}/game/round/activate
+POST /api/rooms/{room_code}/game/round/reveal
+POST /api/rooms/{room_code}/game/round/scoreboard
+POST /api/rooms/{room_code}/game/round/finish
+POST /api/rooms/{room_code}/game/actions
 
 GET  /api/songs
 POST /api/songs
@@ -263,14 +274,13 @@ WS /ws/rooms/{room_code}
 ```
 
 Events should be typed and versioned enough to evolve safely.
-The simplest useful envelope is:
+The initial notification contract contains no room snapshot or private data:
 
 ```json
 {
   "type": "room.updated",
   "roomCode": "ABCD",
-  "version": 12,
-  "payload": {}
+  "version": 12
 }
 ```
 
@@ -280,23 +290,47 @@ Use monotonically increasing room versions so clients can ignore stale messages 
 
 ## Realtime Contract
 
-The backend should broadcast events for:
+The backend sends `room.connected` after connection and `room.updated` after a
+successful public state change. Both events contain only the room code and
+current version.
 
-- Player joined.
-- Player left or disconnected.
-- Room settings changed.
-- Game started.
-- Round started.
-- Round state changed.
-- Player action accepted.
-- Player action rejected when visible feedback is needed.
-- Score changed.
-- Game finished.
+Playback-only Host actions use a deliberately small ephemeral contract:
+
+```json
+{
+  "type": "screen.command",
+  "roomCode": "ABCD",
+  "command": "continue_audio"
+}
+```
+
+The event is emitted only after `POST /api/rooms/{room_code}/screen/commands`
+authenticates the room Host and validates the current Guess Song state. It is not
+a Game Engine transition, is not placed in `RoomSnapshot`, and does not increment
+`Room.version`. Rejected commands emit no event. This is a focused playback
+contract rather than a generic command bus.
+
+Screen commands carry the server-generated round UUID. Chorus pause, resume,
+and replay require the matching reveal round and a configured chorus.
+Only the Screen snapshot carries chorus playback URL and timing during reveal.
+The public result exposes an availability flag. Screen keeps its position
+locally and starts the chorus once per reveal after audio unlock.
+
+An authenticated Host rematch replaces the finished game state under the room
+lock, publishes one version update, and returns the lobby snapshot. Room code,
+roster, and credentials are preserved. Fresh round UUIDs distinguish successive
+games even when their round numbers repeat.
 
 Clients should treat WebSocket events as hints that backend state changed.
 For complex recovery, reconnect, or version mismatch, the client should fetch `GET /api/rooms/{room_code}` and replace local room state with the backend snapshot.
 
-The WebSocket manager should track connections by room and role.
+Screen uses the same room WebSocket connection but reloads the role-specific
+`GET /api/rooms/{room_code}/screen` snapshot. That response may add safe
+playback metadata for the active Guess Song round; Player and Host room
+snapshots do not receive it. Versioned room events remain metadata-free; the
+ephemeral Screen command carries only its fixed command name.
+
+The WebSocket manager tracks public connections by room in one backend process.
 It must not equate a Player with a WebSocket connection: local players have no connection, and remote players remain room participants while temporarily disconnected.
 It should not own game rules.
 Its job is delivery, not deciding state.
@@ -314,8 +348,7 @@ Initial engine responsibilities:
 - Start and finish rounds.
 - Store current prompt and answer state.
 - Calculate scores for an explicit Player or Team target.
-- Produce events for connected clients.
-- Return a current room snapshot suitable for REST responses.
+- Produce deterministic state changes that the API layer can announce.
 
 Game modes should be implemented as small modules behind a simple interface.
 Avoid building a large plugin system initially.
@@ -326,6 +359,36 @@ A mode should define:
 - Which player actions are accepted.
 - How round results are calculated.
 - What public state each role can see.
+
+`GuessSongMode` uses the common round lifecycle without adding an answering or
+judging phase. Its mode-specific round state stores the selected song, current
+responder, excluded players, winner, and judging status. Only responder and
+excluded-player ids are public while the round is active; title, artist, and
+optional year enter the public result only after reveal. Audio filenames remain
+private backend metadata.
+
+Buzz actions are serialized by the existing `RoomStore` lock. The first valid
+buzz sets the responder and increments the room version once; competing or
+repeated buzzes are conflicts and do not change version or broadcast. Host
+judging uses one authenticated `round/judge` command. A wrong judgement clears
+the responder and excludes that player while leaving the round active. A
+correct judgement reveals the round with its winner. Manual reveal without a
+winner is allowed whenever no responder awaits judgement, including after all
+players are exhausted or when the host ends attempts early.
+
+Song media is addressed publicly by Song id through
+`GET /api/media/songs/{song_id}`. The backend resolves the manifest-owned
+filename under the configured media directory and rejects missing files or any
+resolved path outside that directory. Clients never submit or receive a local
+filesystem path. Screen alone owns `HTMLAudioElement` playback; Host and Player
+only issue commands and render authoritative snapshots. Screen also owns the
+local playback position and presentation states such as listening, fragment
+ended, media exhausted, and playback error. A Host `continue_audio` command
+starts one more `previewDuration` segment from the Screen's current position.
+It never changes round phase or causes reveal, judging, scoring, or a room version
+increment. After refresh, exact playback position may be lost and playback may
+restart at `previewStart` after a new user gesture; no server-synchronized audio
+clock or Screen-to-Host playback telemetry exists in the MVP.
 
 ---
 
@@ -408,8 +471,8 @@ Remote Player UI should be minimal during active play:
 - Display accepted/rejected feedback.
 - Show score and result summaries.
 
-Remote player identity can start as a locally stored token returned by the backend when joining.
-Authentication can be deferred until there is a real need for accounts.
+Remote player identity uses a locally stored token returned by the backend when joining.
+Protected player actions send that token as an HTTP Bearer credential; account-based authentication remains deferred.
 
 ### Admin
 

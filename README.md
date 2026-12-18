@@ -1,6 +1,6 @@
 # Karaoke Party
 
-Karaoke Party is a family browser party game with separate Screen, Host, Player, and Admin interfaces. This repository currently contains the Phase 1 project skeleton only.
+Karaoke Party is a family browser party game with separate Screen, Host, Player, and Admin interfaces.
 
 ## Stack
 
@@ -52,6 +52,96 @@ docker compose up --build
 
 Stop the development services with `docker compose down`.
 
+### Open From Another Device
+
+Start the development services, find the computer's local network address, and
+open `http://<local-ip>:5173` on a phone connected to the same Wi-Fi network.
+Vite listens on the LAN interface, and the frontend uses the page hostname to
+reach the backend on port `8000`. Development CORS accepts localhost and private
+LAN addresses only; deployed environments should configure their explicit
+public origins.
+
+## Room API
+
+- `POST /api/rooms` creates an in-memory room and returns its host token.
+- `GET /api/rooms/{roomCode}` returns the public room snapshot.
+- `POST /api/rooms/{roomCode}/join` joins a remote player or reconnects one with a player token.
+
+## Game Command API
+
+Host game commands use `Authorization: Bearer <hostToken>` and expose explicit
+configure, start, activate, reveal, scoreboard, and finish endpoints under
+`/api/rooms/{roomCode}/game`. Player actions use the same Bearer scheme with
+the player's token at `POST /api/rooms/{roomCode}/game/actions`; the backend
+derives player identity from that token.
+
+The technical `dummy` mode remains available for integration testing. Guess
+Song is implemented as a backend/domain mode with deterministic song order,
+atomic buzz handling, host judging, scoring, and role-specific gameplay UI.
+
+## Development Songs
+
+Development song metadata lives in `data/songs/songs.json`. Each entry contains
+an id, title, artist, optional year, audio filename, preview start, and preview
+duration. Put local audio files in `data/songs/media/` using the manifest's
+`audio_file` names. Media files in that directory are ignored by Git, and no
+copyrighted MP3 files are stored in the repository.
+
+To test audio locally:
+
+1. Put a legally usable audio file in `data/songs/media/`.
+2. Add or update its metadata and `audio_file` name in `data/songs/songs.json`.
+3. Restart the backend when changing the development container configuration;
+   manifest edits are read on demand.
+
+The Screen is the only interface that plays audio and requires an explicit user
+gesture to unlock playback. A fragment stops after its preview duration without
+ending the round. The Host can continue with another segment of the same length;
+the Screen resumes from its local position instead of returning to preview start.
+Missing or unplayable media is shown on Screen without exposing its filesystem
+location.
+
+For this MVP, playback position is local to Screen. Refreshing Screen loses the
+exact position and may restart the active song at preview start after audio is
+unlocked again. Audio is not synchronized to Host or Player devices, and Screen
+does not report playback or media errors back to Host automatically.
+
+Active rooms are process-local and are cleared when the backend restarts.
+
+## Realtime
+
+After the final results, the Host can choose **Новая игра** to return everyone
+to the same lobby with the same QR code and credentials. Scores reset, and the
+Host selects the mode again.
+
+To enable sing-along during reveal, add both optional fields to a song entry:
+
+```json
+{
+  "id": "example",
+  "title": "Example song",
+  "artist": "Example artist",
+  "audio_file": "example.mp3",
+  "preview_start": 30,
+  "preview_duration": 8,
+  "chorus_start": 65,
+  "chorus_duration": 30
+}
+```
+
+Set the start and duration manually in seconds. Songs without both fields use
+the ordinary reveal. After a Screen refresh, unlock audio again to play the
+chorus from its start. Playback controls sent during a disconnect are lost.
+
+Clients connect to `WS /ws/rooms/{roomCode}` and receive versioned
+`room.connected` and `room.updated` events. An authenticated Host may also send
+the ephemeral `screen.command` event for playback-only actions. It does not
+change room state or version. Clients fetch `GET /api/rooms/{roomCode}` whenever
+an announced room version is newer than their local snapshot.
+
+Connections and rooms are held in one backend process. Multi-process realtime
+coordination is not supported yet.
+
 ## Project Structure
 
 ```text
@@ -61,4 +151,3 @@ docs/      Architecture documentation
 ```
 
 See `docs/architecture.md` for system boundaries and the development roadmap.
-
