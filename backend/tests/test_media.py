@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.api import media as media_api
 from app.main import app
+from app.import_songs import import_catalog
 
 
 @pytest.fixture
@@ -35,6 +36,7 @@ def media_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         },
     ]), encoding="utf-8")
     (media / "known.mp3").write_bytes(b"ID3-test-audio")
+    import_catalog(manifest)
     monkeypatch.setattr(
         media_api,
         "settings",
@@ -51,6 +53,14 @@ def test_known_song_returns_media(media_source: Path) -> None:
     assert response.content == b"ID3-test-audio"
     assert response.headers["content-type"] == "audio/mpeg"
     assert str(media_source) not in str(response.headers)
+
+
+def test_media_supports_range(media_source: Path) -> None:
+    with TestClient(app) as client:
+        response = client.get("/api/media/songs/known-song", headers={"Range": "bytes=0-2"})
+    assert response.status_code == 206
+    assert response.content == b"ID3"
+    assert response.headers["content-range"] == "bytes 0-2/14"
 
 
 @pytest.mark.parametrize(

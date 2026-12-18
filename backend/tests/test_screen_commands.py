@@ -6,12 +6,16 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.realtime.manager import connection_manager
 from app.rooms.store import room_store
+from app.song_repository import SongRepository
+from app.songs import Song
 
 
 @pytest.fixture(autouse=True)
-def clear_runtime_state() -> None:
+def clear_runtime_state(catalog_sessions) -> None:
     room_store.clear()
     connection_manager.clear()
+    with catalog_sessions.begin() as session:
+        SongRepository(session).add(Song("fixture", "Title", "Artist", None, "fixture.mp3", 0, 8))
 
 
 @pytest.fixture

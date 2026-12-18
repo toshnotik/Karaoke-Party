@@ -21,6 +21,7 @@ def _cors_origin_regex() -> str | None:
 
 @dataclass(frozen=True)
 class Settings:
+    database_url: str = os.getenv("DATABASE_URL", "sqlite:///karaoke.sqlite3")
     app_name: str = "Karaoke Party API"
     cors_origins: tuple[str, ...] = tuple(_cors_origins())
     cors_origin_regex: str | None = _cors_origin_regex()
