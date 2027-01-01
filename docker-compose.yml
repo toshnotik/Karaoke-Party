@@ -20,6 +20,7 @@ services:
       dockerfile: Dockerfile.dev
     environment:
       CORS_ORIGINS: http://localhost:5173
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       DATABASE_URL: ${DATABASE_URL:-sqlite:////var/lib/karaoke/catalog.sqlite3}
       SONG_MANIFEST_PATH: /data/songs/songs.json
     ports:

@@ -46,6 +46,9 @@ class GuessSongMode:
             mode_state=GuessSongRoundState(song=song),
         )
 
+    def uses_song(self, song_id: str) -> bool:
+        return any(song.id == song_id for song in self._songs)
+
     def accept_action(self, round_state: RoundState, action: PlayerAction) -> None:
         state = self._state(round_state)
         if action.action_type != "buzz" or action.value is not None:

@@ -1,4 +1,5 @@
 import secrets
+from contextlib import contextmanager
 from collections.abc import Callable, Container
 from copy import deepcopy
 from dataclasses import dataclass
@@ -8,6 +9,7 @@ from typing import Generic, TypeVar
 from uuid import uuid4
 
 from app.game.state import GameStatus
+from app.game.modes.guess_song import GuessSongMode
 from app.rooms.models import ParticipationType, Player, Room
 
 
@@ -40,6 +42,16 @@ class PlayerJoinClosedError(Exception):
 
 
 class InMemoryRoomStore:
+    @contextmanager
+    def catalog_guard(self):
+        with self._lock:
+            yield lambda song_id: any(
+                room.game.status in (GameStatus.READY, GameStatus.PLAYING)
+                and isinstance(room.game.mode_instance, GuessSongMode)
+                and room.game.mode_instance.uses_song(song_id)
+                for room in self._rooms.values()
+            )
+
     def __init__(self) -> None:
         self._rooms: dict[str, Room] = {}
         self._host_tokens: set[str] = set()

@@ -1,0 +1,21 @@
+.page {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  max-width: 90rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+
+.toolbar,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.toolbar > :first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
+}

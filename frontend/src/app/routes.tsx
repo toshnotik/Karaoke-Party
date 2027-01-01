@@ -12,5 +12,6 @@ export const router = createBrowserRouter([
   { path: '/host/:roomCode', element: <HostPage /> },
   { path: '/player/:roomCode', element: <PlayerPage /> },
   { path: '/admin', element: <AdminPage /> },
+  { path: '/admin/login', element: <AdminPage /> },
 ])
 

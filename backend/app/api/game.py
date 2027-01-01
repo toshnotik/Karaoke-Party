@@ -119,13 +119,13 @@ async def configure_game(
     request: ConfigureGameRequest,
     _: Annotated[None, Depends(require_host)],
 ) -> CommandResponse:
-    try:
+    def configure(room: Room) -> None:
         mode = _mode_for_configuration(request.mode)
-    except InvalidGameConfiguration as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-    if mode is None:
-        raise HTTPException(status_code=400, detail='Unknown game mode')
-    return await _mutate(room_code, lambda room: engine.configure_game(room, mode))
+        if mode is None:
+            raise HTTPException(status_code=400, detail='Unknown game mode')
+        engine.configure_game(room, mode)
+
+    return await _mutate(room_code, configure)
 
 
 @router.post('/start', response_model=CommandResponse)

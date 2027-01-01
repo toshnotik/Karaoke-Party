@@ -66,6 +66,25 @@ reach the backend on port `8000`. Development CORS accepts localhost and private
 LAN addresses only; deployed environments should configure their explicit
 public origins.
 
+## Admin Catalog
+
+Set `ADMIN_PASSWORD` in the root Compose `.env` or the backend environment.
+Use a unique password. An empty value disables login. For Compose apply the
+environment with `docker compose up -d --no-deps backend`, then open
+`http://localhost:5173/admin`. Restarting the backend clears in-memory rooms
+and admin sessions. Use HTTPS outside trusted local development.
+
+The Admin API uses `POST /api/admin/login`, `POST /api/admin/logout`, and
+`GET /api/admin/me`. Catalog endpoints are `GET/POST /api/admin/songs`,
+`GET/PATCH/DELETE /api/admin/songs/{songId}`, and `GET /api/admin/media/files`.
+Send the admin session token as `Authorization: Bearer <token>`.
+
+Place MP3 files in `data/songs/media/`, then select a file and enter its metadata
+and segment timings in Admin. Both chorus fields may be left blank.
+Timings are checked for valid values, but file duration is not measured.
+Admin writes only to SQLite. Deleting a record retains the file. Changing or
+deleting the audio reference is blocked while a configured or playing game uses it.
+
 ## Room API
 
 Open **Подключить экран** on Home and enter the room code, or open the Screen

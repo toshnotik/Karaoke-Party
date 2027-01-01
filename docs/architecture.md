@@ -505,6 +505,17 @@ Host and Admin can show more operational detail.
 
 ## Security and Trust Boundaries
 
+Phase 7B adds a separate Admin API under `/api/admin`. The backend compares
+`ADMIN_PASSWORD`, limits failed attempts per client, and stores expiring
+random sessions in memory. Logout revokes the token. Host and Player tokens
+do not grant admin access. The browser keeps the token in session storage.
+
+Admin catalog mutations use the RoomStore lock through database commit.
+Game configuration reads its catalog under the same lock. Ready and playing
+Guess Song games protect their audio references from deletion or replacement,
+while metadata changes apply to future games. Media files are read-only and
+the JSON manifest remains an explicit import source.
+
 The first version can keep authentication light, but trust boundaries should still be explicit:
 
 - Host commands require a host token for the room.
@@ -605,6 +616,11 @@ End-to-end tests should focus on the main happy path:
 - The authenticated Host snapshot exposes the answer during the active round.
 - Screen plays the chorus or full song during reveal using one audio element.
 - Host has mobile controls and a copyable Screen link. Screen can join from Home by room code.
+
+#### Phase 7B: Admin Song Management
+
+- Manage the SQLite catalog through an authenticated Admin panel.
+- Select existing MP3 files and protect audio references used by unfinished games.
 
 #### Phase 7E: Android TV Application (APK)
 
