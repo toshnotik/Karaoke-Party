@@ -68,6 +68,11 @@ public origins.
 
 ## Room API
 
+Open **Подключить экран** on Home and enter the room code, or open the Screen
+link from Host. Host loads its active-round answer from the authenticated
+`GET /api/rooms/{roomCode}/host` endpoint. During reveal, Host can play the whole
+song, pause or resume music, stop it, or replay a configured chorus.
+
 - `POST /api/rooms` creates an in-memory room and returns its host token.
 - `GET /api/rooms/{roomCode}` returns the public room snapshot.
 - `POST /api/rooms/{roomCode}/join` joins a remote player or reconnects one with a player token.

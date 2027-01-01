@@ -49,6 +49,44 @@ describe('GuessSongAudioController', () => {
     controller.unlock()
   })
 
+  it('seeks to chorus without reloading the same source after preview', async () => {
+    const round = { roundId: 'r1', responderPending: false }
+    const mediaUrl = '/api/media/songs/fixture'
+    await controller.sync({ ...round, playback: { mediaUrl, previewStart: 30, previewDuration: 8 } })
+    const loads = vi.mocked(audio.load).mock.calls.length
+    const reveal = { ...round, chorus: true, revealMediaUrl: mediaUrl,
+      playback: { mediaUrl, previewStart: 60, previewDuration: 30 } }
+    await controller.sync(reveal)
+    expect(audio.pause).toHaveBeenCalled()
+    expect(audio.load).toHaveBeenCalledTimes(loads)
+    expect(audio.currentTime).toBe(60)
+    await controller.sync({ ...reveal })
+    expect(audio.play).toHaveBeenCalledTimes(2)
+  })
+
+  it('plays a whole song without chorus, resumes and stops on scoreboard', async () => {
+    const round = { roundId: 'r1', playback: null, responderPending: false }
+    await controller.sync({ ...round, revealMediaUrl: '/api/media/songs/fixture' })
+    await controller.command('stale', 'play_song')
+    expect(audio.play).not.toHaveBeenCalled()
+    await controller.command('r1', 'play_song')
+    expect(audio.currentTime).toBe(0)
+    audio.currentTime = 120
+    audio.dispatchEvent(new Event('timeupdate'))
+    expect(statusChanged).toHaveBeenLastCalledWith('song-playing')
+    await controller.command('r1', 'pause_chorus')
+    await controller.command('r1', 'resume_chorus')
+    expect(audio.currentTime).toBe(120)
+    await controller.command('r1', 'stop_music')
+    expect(statusChanged).toHaveBeenLastCalledWith('idle')
+    await controller.command('r1', 'play_song')
+    audio.dispatchEvent(new Event('ended'))
+    expect(statusChanged).toHaveBeenLastCalledWith('exhausted')
+    await controller.sync(round)
+    await controller.command('r1', 'play_song')
+    expect(audio.play).toHaveBeenCalledTimes(3)
+  })
+
   it('starts at preview, pauses for buzz, and waits for explicit continue after wrong', async () => {
     const playback = { mediaUrl: '/api/media/songs/song-1', previewStart: 31, previewDuration: 8 }
     await controller.sync({ roundId: 'round-1', playback, responderPending: false })

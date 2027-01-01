@@ -10,7 +10,7 @@ export type RoomUpdatedEvent = {
   version: number
 }
 
-export type ScreenCommand = 'continue_audio' | 'pause_chorus' | 'resume_chorus' | 'replay_chorus'
+export type ScreenCommand = 'continue_audio' | 'pause_chorus' | 'resume_chorus' | 'replay_chorus' | 'play_song' | 'stop_music'
 
 export type ScreenCommandEvent = {
   type: 'screen.command'
@@ -38,7 +38,7 @@ export function parseRoomEvent(data: string): RoomEvent | null {
     const command = event.command
     if (typeof event.roomCode !== 'string' || typeof event.roundId !== 'string' ||
       (command !== 'continue_audio' && command !== 'pause_chorus' &&
-        command !== 'resume_chorus' && command !== 'replay_chorus')) {
+        command !== 'resume_chorus' && command !== 'replay_chorus' && command !== 'play_song' && command !== 'stop_music')) {
       return null
     }
     return { type: event.type, roomCode: event.roomCode, command, roundId: event.roundId }

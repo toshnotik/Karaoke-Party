@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from random import sample
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -67,7 +68,7 @@ def _mode_for_configuration(identifier: str) -> GameMode | None:
         songs = list_catalog()
         if not songs:
             raise InvalidGameConfiguration("Song catalog is empty. Import songs before configuring Guess Song.")
-        return GuessSongMode(songs)
+        return GuessSongMode(tuple(sample(songs, k=len(songs))))
     return modes.get(identifier)
 
 
@@ -102,6 +103,14 @@ async def rematch(
     _: Annotated[None, Depends(require_host)],
 ) -> RoomSnapshot:
     return cast(RoomSnapshot, await _mutate(room_code, engine.rematch, snapshot=True))
+
+
+@router.post('/end', response_model=CommandResponse)
+async def end_game(
+    room_code: str,
+    _: Annotated[None, Depends(require_host)],
+) -> CommandResponse | RoomSnapshot:
+    return await _mutate(room_code, lambda room: engine.end_guess_song(room, _configured_mode(room)))
 
 
 @router.post('/configure', response_model=CommandResponse)

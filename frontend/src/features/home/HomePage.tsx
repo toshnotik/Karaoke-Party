@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { createRoom, getRoom } from '../../api/rooms'
+import { ApiError } from '../../api/client'
 import { Brand } from '../../shared/components/Brand/Brand'
 import { saveHostToken } from '../../shared/storage/roomTokens'
 import styles from './HomePage.module.scss'
@@ -28,9 +29,9 @@ export function HomePage() {
     }
   }
 
-  const handleJoin = async () => {
+  const handleJoin = async (role: 'player' | 'screen' = 'player') => {
     const normalized = roomCode.trim().toUpperCase()
-    if (normalized.length !== 4) {
+    if (!/^[A-HJ-NP-Z2-9]{4}$/.test(normalized)) {
       setError('Введите код комнаты из четырёх символов.')
       return
     }
@@ -38,9 +39,11 @@ export function HomePage() {
     setError(null)
     try {
       await getRoom(normalized)
-      navigate(`/player/${normalized}`)
-    } catch {
-      setError('Комната не найдена или сервер сейчас недоступен.')
+      navigate(`/${role}/${normalized}`)
+    } catch (requestError) {
+      setError(requestError instanceof ApiError && requestError.status === 404
+        ? 'Комната не найдена. Проверьте код.'
+        : 'Сервер сейчас недоступен.')
     } finally {
       setJoining(false)
     }
@@ -70,7 +73,12 @@ export function HomePage() {
               <Input id="room-code" value={roomCode} maxLength={4} autoComplete="off" placeholder="K7PM" size="large"
                 onChange={(event) => setRoomCode(event.target.value.replace(/\s/g, '').toUpperCase())} />
             </Form.Item>
-            <Button htmlType="submit" size="large" block loading={joining}>Войти в комнату</Button>
+            <div>
+              <Button htmlType="submit" size="large" block loading={joining}>Войти в комнату</Button>
+              <div style={{ paddingTop: 20 }}>
+                <Button size="large" block disabled={joining} onClick={() => void handleJoin('screen')}>Подключить экран</Button>
+              </div>
+            </div>
           </Form>
           {error && <Alert type="error" showIcon title={error} />}
         </div>

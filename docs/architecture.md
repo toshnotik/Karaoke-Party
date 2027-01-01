@@ -600,6 +600,20 @@ End-to-end tests should focus on the main happy path:
 - Build Admin CRUD.
 - Add seed data.
 
+#### Phase 7A.1: Gameplay & Mobile Host UX
+
+- The authenticated Host snapshot exposes the answer during the active round.
+- Screen plays the chorus or full song during reveal using one audio element.
+- Host has mobile controls and a copyable Screen link. Screen can join from Home by room code.
+
+#### Phase 7E: Android TV Application (APK)
+
+- Plan a Kotlin app with Android WebView reusing the existing Screen.
+- Support remote-control navigation, fullscreen mode, saving the server address,
+  and joining by room code.
+- The target for a future playtest is an 82-inch Xiaomi TV. Exact model and
+  Android version are to be confirmed.
+
 ### Phase 8: Additional Game Modes and Deployment Hardening
 
 - Add game modes as concrete requirements are defined.

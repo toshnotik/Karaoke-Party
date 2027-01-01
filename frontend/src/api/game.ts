@@ -31,6 +31,10 @@ export function rematchGame(roomCode: string, hostToken: string): Promise<RoomSn
   return hostCommand<RoomSnapshot>(roomCode, hostToken, 'rematch')
 }
 
+export function endGame(roomCode: string, hostToken: string): Promise<CommandResponse> {
+  return hostCommand(roomCode, hostToken, 'end')
+}
+
 export function configureGame(
   roomCode: string,
   hostToken: string,

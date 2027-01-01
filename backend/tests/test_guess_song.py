@@ -20,7 +20,8 @@ TEST_SONGS = (
 
 
 @pytest.fixture(autouse=True)
-def runtime(catalog_sessions) -> None:
+def runtime(catalog_sessions, monkeypatch) -> None:
+    monkeypatch.setattr(game_api, "sample", lambda songs, k: list(songs))
     room_store.clear()
     connection_manager.clear()
     game_api.modes.pop("guess_song", None)
@@ -158,7 +159,68 @@ def test_rematch_and_chorus_lifecycle(client, monkeypatch):
     assert buzz(client, room, player).status_code == 200
 
 
-def test_configure_and_start_use_manifest_order_and_hide_song(client: TestClient) -> None:
+def test_host_snapshot_is_private_and_full_song_requires_reveal(client: TestClient) -> None:
+    room, player, _ = prepare_active_round(client)
+    base = f"/api/rooms/{room['roomCode']}"
+    auth = bearer(room["hostToken"])
+    assert client.get(f"{base}/host").status_code == 401
+    assert client.get(f"{base}/host", headers=bearer(player["playerToken"])).status_code == 401
+    assert client.get(f"{base}/host", headers=bearer(create_room(client)["hostToken"])).status_code == 401
+    host = client.get(f"{base}/host", headers=auth)
+    assert host.headers["cache-control"] == "no-store"
+    assert host.json()["roundAnswer"] == {"title": "Hidden Title", "artist": "Hidden Artist", "year": 2001}
+    for path in (base, f"{base}/screen"):
+        response = client.get(path)
+        assert "roundAnswer" not in response.json()
+        assert "Hidden Title" not in response.text
+        assert "Hidden Artist" not in response.text
+    command = {"command": "play_song", "roundId": host.json()["game"]["currentRound"]["id"]}
+    url = f"{base}/screen/commands"
+    assert client.post(url, headers=auth, json=command).status_code == 409
+    assert host_command(client, room, "round/reveal").status_code == 200
+    reveal = client.get(f"{base}/screen").json()
+    assert reveal["chorusPlayback"] is None
+    assert reveal["revealMediaUrl"] == "/api/media/songs/song-1"
+    assert client.post(url, json=command).status_code == 401
+    assert client.post(url, headers=auth, json={**command, "roundId": "old"}).status_code == 409
+    for action in ("play_song", "pause_chorus", "resume_chorus", "stop_music"):
+        assert client.post(url, headers=auth, json={**command, "command": action}).status_code == 202
+    assert client.get(f"{base}/screen").json() == reveal
+
+
+def test_end_awards_pending_score_once_and_allows_rematch(client: TestClient) -> None:
+    room, player, _ = prepare_active_round(client)
+    assert buzz(client, room, player).status_code == 200
+    assert host_command(client, room, "round/judge", {"correct": True}).status_code == 200
+    assert host_command(client, room, "end", token=player["playerToken"]).status_code == 401
+    assert host_command(client, room, "end").status_code == 200
+    final = snapshot(client, room)
+    assert final["status"] == "finished"
+    assert final["game"]["scores"][0]["points"] == 100
+    assert host_command(client, room, "end").status_code == 409
+    assert host_command(client, room, "round/scoreboard").status_code == 409
+    assert snapshot(client, room) == final
+    assert host_command(client, room, "rematch").json()["game"]["scores"] == []
+
+
+def test_shuffled_order_stays_fixed(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(game_api, "sample", lambda songs, k: list(reversed(songs)))
+    room, _, _ = prepare_active_round(client)
+    seen = []
+    for _ in TEST_SONGS:
+        screen_url = f"/api/rooms/{room['roomCode']}/screen"
+        playback = client.get(screen_url).json()["playback"]
+        assert client.get(screen_url).json()["playback"] == playback
+        seen.append(playback["mediaUrl"])
+        for action in ("reveal", "scoreboard", "finish"):
+            assert host_command(client, room, f"round/{action}").status_code == 200
+        if len(seen) < len(TEST_SONGS):
+            assert host_command(client, room, "round/activate").status_code == 200
+    assert seen == [f"/api/media/songs/{song.id}" for song in reversed(TEST_SONGS)]
+    assert snapshot(client, room)["game"]["totalRounds"] == len(TEST_SONGS)
+
+
+def test_configure_and_start_use_selected_order_and_hide_song(client: TestClient) -> None:
     room = create_room(client)
     join(client, room, "Player")
     configured = host_command(client, room, "configure", {"mode": "guess_song"})

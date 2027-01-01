@@ -49,6 +49,7 @@ export type PublicGame = {
 }
 
 export type RoomSnapshot = {
+  roundAnswer?: { title: string; artist: string; year: number | null } | null
   roomCode: string
   status: GameStatus
   version: number
@@ -63,6 +64,7 @@ export type ScreenPlayback = {
 }
 
 export type ScreenSnapshot = RoomSnapshot & {
+  revealMediaUrl?: string | null
   chorusPlayback?: { mediaUrl: string; start: number; duration: number } | null
   playback: ScreenPlayback | null
 }

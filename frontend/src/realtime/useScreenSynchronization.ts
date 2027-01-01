@@ -51,7 +51,7 @@ export function useScreenSynchronization(
       onScreenCommand: (event) => {
         const screen = screenRef.current
         if (screen?.roomCode === event.roomCode && screen.game.currentRound?.id === event.roundId) {
-          if (event.command === 'continue_audio' ? screen.playback : screen.chorusPlayback) {
+          if (event.command === 'continue_audio' ? screen.playback : screen.revealMediaUrl) {
             onCommand(event)
           }
         }

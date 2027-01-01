@@ -3,7 +3,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-ScreenCommand = Literal["continue_audio", "pause_chorus", "resume_chorus", "replay_chorus"]
+ScreenCommand = Literal[
+    "continue_audio", "pause_chorus", "resume_chorus", "replay_chorus", "play_song", "stop_music",
+]
 
 
 class RoomEvent(BaseModel):

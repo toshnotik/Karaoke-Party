@@ -1,4 +1,4 @@
-import { Alert, Button } from 'antd'
+import { Alert, Button, Popconfirm } from 'antd'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -6,6 +6,7 @@ import {
   activateRound,
   continueScreenAudio,
   configureGame,
+  endGame,
   finishRound,
   judgeRound,
   rematchGame,
@@ -41,6 +42,9 @@ type CommandName =
   | 'pause_chorus'
   | 'resume_chorus'
   | 'replay_chorus'
+  | 'play_song'
+  | 'stop_music'
+  | 'end'
 
 function availableCommands(room: RoomSnapshot): CommandName[] {
   if (room.game.status === 'lobby') return ['configure-guess-song']
@@ -112,12 +116,12 @@ export function HostGamePanel({ room, hostToken, realtimeStatus }: HostGamePanel
     },
     {
       name: 'judge-correct',
-      label: 'Верно',
+      label: 'Правильно',
       run: () => judgeRound(room.roomCode, hostToken, true),
     },
     {
       name: 'judge-wrong',
-      label: 'Неверно',
+      label: 'Неправильно',
       run: () => judgeRound(room.roomCode, hostToken, false),
     },
     {
@@ -155,7 +159,9 @@ export function HostGamePanel({ room, hostToken, realtimeStatus }: HostGamePanel
   return (
     <section className={styles.panel} aria-labelledby="game-panel-title">
       <div>
-        <p>Угадай мелодию · Раунд {room.game.roundNumber || '—'}</p>
+        <p>Угадай мелодию · {room.game.roundNumber > 0
+          ? `Раунд ${room.game.roundNumber} из ${room.game.totalRounds}`
+          : room.game.totalRounds > 0 ? `Всего раундов: ${room.game.totalRounds}` : 'Лобби'}</p>
         <h2 id="game-panel-title">
           {responder ? `Отвечает ${responder.name}` : panelTitle(room)}
         </h2>
@@ -166,10 +172,20 @@ export function HostGamePanel({ room, hostToken, realtimeStatus }: HostGamePanel
           <Link to="/">На главную</Link>
         </>
       )}
+      {room.roundAnswer && round?.phase === 'active' && (
+        <div className={styles.answer}>
+          <p>Правильный ответ</p>
+          <strong>{room.roundAnswer.title}</strong>
+          <span>{room.roundAnswer.artist}{room.roundAnswer.year != null ? ` · ${room.roundAnswer.year}` : ''}</span>
+        </div>
+      )}
       <div className={styles.commands}>
         {commands.filter((command) => available.includes(command.name)).map((command) => (
           <Button
             key={command.name}
+            size="large"
+            type={command.name === 'judge-correct' ? 'primary' : 'default'}
+            danger={command.name === 'judge-wrong'}
             disabled={running !== null || realtimeStatus !== 'connected' || (command.name === 'start' && room.players.length === 0)}
             loading={running === command.name}
             onClick={() => void execute(command)}
@@ -186,16 +202,18 @@ export function HostGamePanel({ room, hostToken, realtimeStatus }: HostGamePanel
           <strong>{round.result.song.title}</strong>
           <span>{round.result.song.artist}{round.result.song.year ? ` · ${round.result.song.year}` : ''}</span>
           <span>{winner ? `Угадал: ${winner.name} · +100 очков` : 'Никто не угадал'}</span>
-          {round.result.chorusAvailable && (
-            <section aria-label="Припев">
-              <h3>Припев</h3>
+            <section aria-label="Музыка">
+              <h3>Музыка</h3>
               <div className={styles.commands}>
                 {([
                   ['pause_chorus', 'Пауза'],
                   ['resume_chorus', 'Продолжить'],
                   ['replay_chorus', 'Повторить припев'],
-                ] as const satisfies readonly (readonly [ScreenCommand, string])[]).map(([name, label]) => (
-                  <Button key={name} disabled={running !== null || realtimeStatus !== 'connected'}
+                  ['play_song', 'Воспроизвести песню целиком'],
+                  ['stop_music', 'Остановить музыку'],
+                ] as const satisfies readonly (readonly [ScreenCommand, string])[]).filter(([name]) =>
+                  name !== 'replay_chorus' || round.result?.chorusAvailable).map(([name, label]) => (
+                  <Button key={name} size="large" disabled={running !== null || realtimeStatus !== 'connected'}
                     loading={running === name}
                     onClick={() => void execute({ name, label, run: () => sendScreenCommand(room.roomCode, hostToken, name, round.id) })}>
                     {label}
@@ -203,13 +221,20 @@ export function HostGamePanel({ room, hostToken, realtimeStatus }: HostGamePanel
                 ))}
               </div>
             </section>
-          )}
         </div>
       )}
       {room.game.status !== 'lobby' && (
         <GameScoreboard players={room.players} scores={room.game.scores} compact />
       )}
       {error && <Alert type="error" showIcon title={error} />}
+      {room.game.status === 'playing' && (
+        <Popconfirm title="Завершить игру досрочно? Будут показаны итоговые результаты"
+          okText="Завершить" cancelText="Отмена"
+          onConfirm={() => execute({ name: 'end', label: 'Завершить игру', run: () => endGame(room.roomCode, hostToken) })}>
+          <Button danger size="large" loading={running === 'end'}
+            disabled={running !== null || realtimeStatus !== 'connected'}>Завершить игру досрочно</Button>
+        </Popconfirm>
+      )}
     </section>
   )
 }

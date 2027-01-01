@@ -49,9 +49,10 @@ def _validate_command(room: Room, request: ScreenCommandRequest) -> str:
     elif (
         request.round_id is None
         or round_state.phase is not RoundPhase.REVEAL
-        or round_state.mode_state.song.chorus_start is None
     ):
-        raise InvalidGameState("Chorus controls require the current reveal round with a chorus")
+        raise InvalidGameState("Music controls require the current reveal round")
+    elif request.command == "replay_chorus" and round_state.mode_state.song.chorus_start is None:
+        raise InvalidGameState("No chorus is configured")
     return round_state.id
 
 

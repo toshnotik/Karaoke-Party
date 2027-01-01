@@ -6,9 +6,10 @@ export type PlaybackState = {
   playback: ScreenPlayback | null
   responderPending: boolean
   chorus?: boolean
+  revealMediaUrl?: string | null
 }
 
-export type AudioStatus = 'idle' | 'playing' | 'paused' | 'chorus-ended' | 'fragment-ended' | 'exhausted' | 'missing' | 'error'
+export type AudioStatus = 'idle' | 'playing' | 'song-playing' | 'paused' | 'chorus-ended' | 'fragment-ended' | 'exhausted' | 'missing' | 'error'
 
 export class GuessSongAudioController {
   private unlocked = false
@@ -17,6 +18,8 @@ export class GuessSongAudioController {
   private endAt = 0
   private started = false
   private chorus = false
+  private fullSong = false
+  private revealMediaUrl: string | null = null
   private responderPending = false
   private generation = 0
 
@@ -33,13 +36,15 @@ export class GuessSongAudioController {
     this.unlocked = true
   }
 
-  async sync({ roundId, playback, responderPending, chorus = false }: PlaybackState): Promise<void> {
-    if (this.roundId !== roundId || this.chorus !== chorus) {
-      this.resetRound(roundId)
+  async sync({ roundId, playback, responderPending, chorus = false, revealMediaUrl = null }: PlaybackState): Promise<void> {
+    if (this.roundId !== roundId || this.chorus !== chorus || this.revealMediaUrl !== revealMediaUrl) {
+      this.resetRound(roundId, playback?.mediaUrl)
     }
+    this.revealMediaUrl = revealMediaUrl
     this.chorus = chorus
     this.responderPending = responderPending
     this.playback = playback
+    if (this.fullSong) return
     if (playback === null) {
       this.pause()
       this.onStatusChange('idle')
@@ -58,6 +63,7 @@ export class GuessSongAudioController {
     }
     if (!this.started && this.unlocked) {
       this.started = true
+      this.audio.currentTime = playback.previewStart
       this.endAt = playback.previewStart + playback.previewDuration
       await this.playCurrentSegment()
     }
@@ -78,14 +84,37 @@ export class GuessSongAudioController {
   }
 
   async retry(): Promise<void> {
-    if (!this.playback || this.responderPending) return
+    if ((!this.playback && !this.fullSong) || this.responderPending) return
     await this.playCurrentSegment()
   }
 
   async command(roundId: string, command: import('../../realtime/events').ScreenCommand): Promise<void> {
-    if (roundId !== this.roundId || !this.playback || !this.unlocked) return
+    if (roundId !== this.roundId || !this.unlocked) return
     if (command === 'continue_audio') return this.continueSegment()
-    if (!this.chorus) return
+    if (command === 'play_song' && this.revealMediaUrl) {
+      this.pause()
+      this.fullSong = true
+      this.endAt = Infinity
+      const source = `${apiBaseUrl}${this.revealMediaUrl}`
+      if (this.audio.src !== source) this.audio.src = source
+      this.audio.currentTime = 0
+      return this.playCurrentSegment()
+    }
+    if (command === 'stop_music') {
+      this.pause()
+      this.onStatusChange('idle')
+      return
+    }
+    if (this.fullSong && command !== 'replay_chorus') {
+      if (command === 'pause_chorus') {
+        this.pause()
+        this.onStatusChange('paused')
+      } else if (!this.audio.ended) {
+        await this.playCurrentSegment()
+      }
+      return
+    }
+    if (!this.chorus || !this.playback) return
     if (command === 'pause_chorus') {
       if (this.audio.currentTime >= this.endAt || this.audio.ended) return
       this.pause()
@@ -94,6 +123,8 @@ export class GuessSongAudioController {
     }
     if (command === 'replay_chorus') {
       this.pause()
+      this.fullSong = false
+      this.endAt = this.playback.previewStart + this.playback.previewDuration
       this.audio.currentTime = this.playback.previewStart
     }
     if (this.audio.currentTime < this.endAt && (command === 'replay_chorus' || !this.audio.ended)) {
@@ -109,14 +140,17 @@ export class GuessSongAudioController {
     this.audio.removeAttribute('src')
   }
 
-  private resetRound(roundId: string | null): void {
+  private resetRound(roundId: string | null, nextMediaUrl?: string): void {
     this.pause()
     this.roundId = roundId
     this.playback = null
     this.started = false
+    this.fullSong = false
     this.endAt = 0
-    this.audio.removeAttribute('src')
-    this.audio.load()
+    if (!nextMediaUrl || this.audio.src !== `${apiBaseUrl}${nextMediaUrl}`) {
+      this.audio.removeAttribute('src')
+      this.audio.load()
+    }
     this.onStatusChange('idle')
   }
 
@@ -129,7 +163,7 @@ export class GuessSongAudioController {
     }
     try {
       await this.audio.play()
-      if (generation === this.generation) this.onStatusChange('playing')
+      if (generation === this.generation) this.onStatusChange(this.fullSong ? 'song-playing' : 'playing')
     } catch {
       if (generation === this.generation) this.onStatusChange(this.audio.error?.code === 4 ? 'missing' : 'error')
     }
@@ -153,9 +187,9 @@ export class GuessSongAudioController {
   }
 
   private readonly handleMediaEnded = () => {
-    if (!this.playback) return
+    if (!this.playback && !this.fullSong) return
     this.pause()
-    this.onStatusChange(this.chorus ? 'chorus-ended' : 'exhausted')
+    this.onStatusChange(this.chorus && !this.fullSong ? 'chorus-ended' : 'exhausted')
   }
 
   private readonly handleError = () => {

@@ -78,7 +78,7 @@ it.each([
     render(<HostGamePanel room={room} hostToken="host-secret" realtimeStatus="connected" />)
 
     expect(screen.getByRole('button', { name: enabledLabel })).toBeEnabled()
-    expect(screen.getAllByRole('button')).toHaveLength(enabledCount)
+    expect(screen.getAllByRole('button')).toHaveLength(enabledCount + Number(status === 'playing'))
   },
 )
 
@@ -118,8 +118,8 @@ it('offers judging instead of reveal while a responder is pending', () => {
 
   render(<HostGamePanel room={room} hostToken="host-secret" realtimeStatus="connected" />)
 
-  expect(screen.getByRole('button', { name: 'Верно' })).toBeEnabled()
-  expect(screen.getByRole('button', { name: 'Неверно' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Правильно' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Неправильно' })).toBeEnabled()
   expect(screen.queryByRole('button', { name: 'Показать ответ' })).not.toBeInTheDocument()
   expect(screen.getByText('Отвечает Маша')).toBeInTheDocument()
 })

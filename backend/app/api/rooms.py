@@ -1,6 +1,7 @@
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from app.api.auth import require_host
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from pydantic.alias_generators import to_camel
 
@@ -96,6 +97,7 @@ class ChorusPlayback(ApiModel):
 
 
 class ScreenSnapshot(RoomSnapshot):
+    reveal_media_url: str | None = None
     playback: ScreenPlayback | None
     chorus_playback: ChorusPlayback | None = None
 
@@ -140,6 +142,22 @@ def get_room(room_code: str) -> RoomSnapshot:
         raise HTTPException(status_code=404, detail="Room not found") from error
 
 
+class HostSnapshot(RoomSnapshot):
+    round_answer: PublicSong | None = None
+
+
+@router.get("/{room_code}/host", response_model=HostSnapshot, dependencies=[Depends(require_host)])
+def get_host_room(room_code: str, response: Response) -> HostSnapshot:
+    response.headers["Cache-Control"] = "no-store"
+    room = room_store.get_room(room_code)
+    round_state = room.game.current_round
+    answer = None
+    if round_state and round_state.phase is RoundPhase.ACTIVE and isinstance(round_state.mode_state, GuessSongRoundState):
+        song = round_state.mode_state.song
+        answer = PublicSong(title=song.title, artist=song.artist, year=song.year)
+    return HostSnapshot(**_room_snapshot(room).model_dump(), round_answer=answer)
+
+
 @router.get("/{room_code}/screen", response_model=ScreenSnapshot)
 def get_screen_room(room_code: str) -> ScreenSnapshot:
     try:
@@ -162,19 +180,21 @@ def get_screen_room(room_code: str) -> ScreenSnapshot:
             preview_duration=song.preview_duration,
         )
     chorus = None
+    reveal_media_url = None
     if (
         round_state is not None
         and round_state.phase is RoundPhase.REVEAL
         and isinstance(round_state.mode_state, GuessSongRoundState)
     ):
         song = round_state.mode_state.song
+        reveal_media_url = f"/api/media/songs/{song.id}"
         if song.chorus_start is not None and song.chorus_duration is not None:
             chorus = ChorusPlayback(
                 media_url=f"/api/media/songs/{song.id}",
                 start=song.chorus_start,
                 duration=song.chorus_duration,
             )
-    return ScreenSnapshot(**public.model_dump(), playback=playback, chorus_playback=chorus)
+    return ScreenSnapshot(**public.model_dump(), playback=playback, chorus_playback=chorus, reveal_media_url=reveal_media_url)
 
 
 @router.post(

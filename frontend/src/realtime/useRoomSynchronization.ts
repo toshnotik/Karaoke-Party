@@ -6,6 +6,7 @@ import { RoomSynchronizer } from './roomSynchronizer'
 export function useRoomSynchronization(
   roomCode: string,
   enabled = true,
+  hostToken?: string,
 ): void {
   useEffect(() => {
     if (!enabled) {
@@ -17,12 +18,12 @@ export function useRoomSynchronization(
     const synchronizer = new RoomSynchronizer({
       roomCode,
       getRoom: () => useRoomStore.getState().room,
-      loadRoom: () => useRoomStore.getState().loadRoom(roomCode),
+      loadRoom: () => useRoomStore.getState().loadRoom(roomCode, hostToken),
       setRealtimeStatus: (status) =>
         useRoomStore.getState().setRealtimeStatus(status),
     })
     void synchronizer.start()
 
     return () => synchronizer.stop()
-  }, [enabled, roomCode])
+  }, [enabled, roomCode, hostToken])
 }

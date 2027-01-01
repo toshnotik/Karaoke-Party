@@ -24,6 +24,20 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
+  button {
+    min-height: 48px;
+    height: auto;
+    white-space: normal;
+  }
+}
+
+.answer {
+  display: grid;
+  gap: 0.35rem;
+  padding: 1rem;
+  border-inline-start: 4px solid var(--color-yellow);
+  overflow-wrap: anywhere;
+  strong { font-size: 1.5rem; }
 }
 
 .reveal {
@@ -39,6 +53,6 @@
 @media (max-width: 36rem) {
   .commands {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

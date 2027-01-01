@@ -26,6 +26,7 @@ export function ScreenPage() {
   const { screen, loading, error, realtimeStatus } = useScreenSynchronization(roomCode, onCommand)
   const round = screen?.game.currentRound
   const chorus = screen?.chorusPlayback
+  const revealMediaUrl = screen?.revealMediaUrl
   const playback = screen?.playback
   const roundId = round?.id ?? null
   const responderPending = Boolean(round?.modeState?.currentResponderId)
@@ -47,8 +48,9 @@ export function ScreenPage() {
       } : playback ?? null,
       responderPending,
       chorus: Boolean(chorus),
+      revealMediaUrl,
     })
-  }, [roundId, playback, chorus, responderPending, unlocked])
+  }, [roundId, playback, chorus, revealMediaUrl, responderPending, unlocked])
 
   if (loading && screen === null) return <RoomPageState loading screen />
   if (error || screen === null) return <RoomPageState screen message={error ?? undefined} />
@@ -93,10 +95,10 @@ function ScreenGameView({ screen, audioStatus, onRetry }: { screen: ScreenSnapsh
         <h2>{round.result.song.artist}</h2>
         {round.result.song.year && <p>{round.result.song.year}</p>}
         {winner && <strong className={styles.winner}>{`Угадал: ${winner.name}`} · +100 очков</strong>}
-        {screen.chorusPlayback && <h2>Поём вместе!</h2>}
+        {(screen.chorusPlayback || audioStatus === 'song-playing') && <h2>Поём вместе!</h2>}
         {screen.chorusPlayback && audioStatus === 'chorus-ended' && <p>Припев закончился</p>}
-        {screen.chorusPlayback && audioStatus === 'missing' && <p>Не найден аудиофайл для этой песни</p>}
-        {screen.chorusPlayback && audioStatus === 'error' && (
+        {audioStatus === 'missing' && <p>Не найден аудиофайл для этой песни</p>}
+        {audioStatus === 'error' && (
           <><p>Не удалось воспроизвести припев</p><Button onClick={onRetry}>Повторить</Button></>
         )}
       </section>

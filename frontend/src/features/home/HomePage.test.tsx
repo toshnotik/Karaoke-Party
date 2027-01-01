@@ -21,12 +21,23 @@ function renderHome() {
         <Route path="/" element={<HomePage />} />
         <Route path="/host/:roomCode" element={<div>Host destination</div>} />
         <Route path="/player/:roomCode" element={<div>Player destination</div>} />
+        <Route path="/screen/:roomCode" element={<div>Screen destination</div>} />
       </Routes>
     </MemoryRouter>,
   )
 }
 
 describe('HomePage', () => {
+  it('opens Screen after checking the normalized code', async () => {
+    mockedGetRoom.mockResolvedValue({} as never)
+    renderHome()
+    await userEvent.type(screen.getByLabelText('Код комнаты'), 'k7pm')
+    const button = screen.getByRole('button', { name: 'Подключить экран' })
+    button.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(await screen.findByText('Screen destination')).toBeInTheDocument()
+    expect(mockedGetRoom).toHaveBeenCalledWith('K7PM')
+  })
   beforeEach(() => {
     mockedCreateRoom.mockReset()
     mockedGetRoom.mockReset()

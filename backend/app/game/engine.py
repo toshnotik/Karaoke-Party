@@ -19,6 +19,16 @@ from app.rooms.models import Room
 
 
 class GameEngine:
+    def end_guess_song(self, room: Room, mode: GameMode) -> None:
+        round_state = room.game.current_round
+        if room.game.status is not GameStatus.PLAYING or room.game.mode != "guess_song" or round_state is None:
+            raise InvalidGameState("Guess Song is not playing")
+        if round_state.phase is RoundPhase.REVEAL and round_state.result is not None:
+            self._apply_score_changes(room.game.scores, mode.score_round(round_state.result))
+        round_state.phase = RoundPhase.FINISHED
+        room.game.status = GameStatus.FINISHED
+        room.mark_public_state_changed()
+
     def rematch(self, room: Room) -> None:
         if room.game.status is not GameStatus.FINISHED:
             raise InvalidGameState("Only a finished game can be restarted")

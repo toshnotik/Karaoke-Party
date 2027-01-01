@@ -1,4 +1,5 @@
-import { Button, Tooltip } from 'antd'
+import { Button, Input, message, type InputRef } from 'antd'
+import { useRef } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { useRoomSynchronization } from '../../realtime/useRoomSynchronization'
@@ -16,7 +17,8 @@ export function HostPage() {
   const hostToken = getHostToken(roomCode)
   const hasHostAccess = hostToken !== null
   const { room, loading, error, realtimeStatus } = useRoomStore()
-  useRoomSynchronization(roomCode, hasHostAccess && roomCode.length > 0)
+  useRoomSynchronization(roomCode, hasHostAccess && roomCode.length > 0, hostToken ?? undefined)
+  const screenInput = useRef<InputRef>(null)
 
   if (!hasHostAccess) {
     return (
@@ -31,8 +33,16 @@ export function HostPage() {
     return <RoomPageState message={error?.message} />
   }
 
-  const openScreen = () => {
-    window.open(`/screen/${roomCode}`, '_blank', 'noopener,noreferrer')
+  const screenUrl = `${window.location.origin}/screen/${roomCode}`
+  const copyScreen = async () => {
+    try {
+      await navigator.clipboard.writeText(screenUrl)
+      void message.success('Ссылка скопирована')
+    } catch {
+      screenInput.current?.focus({ cursor: 'all' })
+      if (document.execCommand('copy')) void message.success('Ссылка скопирована')
+      else void message.info('Скопируйте выделенную ссылку')
+    }
   }
 
   return (
@@ -48,16 +58,20 @@ export function HostPage() {
           <h1>Комната <span>{room.roomCode}</span></h1>
           <p>Игроков: {room.players.length}</p>
         </div>
-        <Button size="large" onClick={openScreen}>Открыть экран</Button>
+        <div className={styles.screenLink}>
+          <Input ref={screenInput} aria-label="Ссылка на экран" readOnly value={screenUrl} onFocus={(event) => event.target.select()} />
+          <Button size="large" href={screenUrl} target="_blank" rel="noopener noreferrer">Открыть экран</Button>
+          <Button size="large" onClick={() => void copyScreen()}>Копировать ссылку</Button>
+        </div>
       </section>
 
-      <section className={styles.lobby}>
+      {(room.game.status === 'lobby' || room.game.status === 'ready') && <section className={styles.lobby}>
         <div className={styles.sectionHeading}>
           <div><p>Лобби</p><h2>Участники</h2></div>
           <span>{room.players.length}</span>
         </div>
         <PlayerRoster players={room.players} />
-      </section>
+      </section>}
 
       {(room.game.mode === null || room.game.mode === 'guess_song') && hostToken && (
         <HostGamePanel key={room.game.currentRound?.id ?? room.game.status} room={room} hostToken={hostToken} realtimeStatus={realtimeStatus} />
@@ -65,9 +79,6 @@ export function HostPage() {
 
       <footer className={styles.actions}>
         <Link to="/">На главную</Link>
-        <Tooltip title="Будет доступно после выбора игрового режима">
-          <span><Button type="primary" size="large" disabled>Начать игру</Button></span>
-        </Tooltip>
       </footer>
     </main>
   )
